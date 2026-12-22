@@ -47,6 +47,7 @@ dependencies {
 
     implementation(libs.koin.android)
     implementation(libs.coil.core)
+    implementation(libs.bundles.ktor)
 
     implementation(project(":core:ktx"))
     implementation(project(":core:preferences"))

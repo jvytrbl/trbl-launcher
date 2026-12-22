@@ -24,6 +24,7 @@ import de.mm20.launcher2.music.PlaybackState
 import de.mm20.launcher2.music.SupportedActions
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.MissingPermissionBanner
+import de.mm20.launcher2.ui.launcher.player.PlayerActivity
 import de.mm20.launcher2.ui.launcher.transitions.EnterHomeTransitionParams
 import de.mm20.launcher2.ui.launcher.transitions.HandleEnterHomeTransition
 import de.mm20.launcher2.ui.locals.LocalWindowSize
@@ -82,7 +83,12 @@ fun MusicWidget(widget: MusicWidget) {
             playbackDevice = playbackDevice,
             onDeviceClick = { viewModel.openOutputSwitcher(context as AppCompatActivity) },
             playerPackage = viewModel.currentPlayerPackage,
-            onCoverClick = { viewModel.openPlayer(context) },
+            onClick = if (hasMedia) {
+                { PlayerActivity.open(context) }
+            } else null,
+            onCoverClick = {
+                if (hasMedia) PlayerActivity.open(context) else viewModel.openPlayer(context)
+            },
             onCoverLongClick = { viewModel.openPlayerSelector(context) },
             coverModifier = Modifier.onGloballyPositioned {
                 coverBounds = it.boundsInWindow().roundToIntRect()

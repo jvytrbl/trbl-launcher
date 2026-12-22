@@ -60,6 +60,12 @@ interface MusicService {
     val position: Flow<Long?>
     val duration: Flow<Long?>
 
+    /** The song that a player is showing right now, unlike the values above, which are remembered */
+    val track: Flow<Track?>
+
+    /** To calculate the exact position at any time */
+    val clock: Flow<PlaybackClock?>
+
     val supportedActions: Flow<SupportedActions>
 
     /** Null if the player does not offer it */
@@ -406,6 +412,32 @@ internal class MusicServiceImpl(
             send(duration)
         }
     }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
+
+    override val track: Flow<Track?> = currentMetadata.map { metadata ->
+        val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+        val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+        if (title.isNullOrBlank() || artist.isNullOrBlank()) return@map null
+        Track(
+            title = title,
+            artist = artist,
+            album = metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() },
+            duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 },
+        )
+    }.distinctUntilChanged()
+
+    override val clock: Flow<PlaybackClock?> = currentState.map { state ->
+        if (state == null || state.position < 0) return@map null
+        PlaybackClock(
+            position = state.position,
+            updateTime = state.lastPositionUpdateTime,
+            speed = if (
+                state.state == android.media.session.PlaybackState.STATE_PLAYING &&
+                state.lastPositionUpdateTime > 0
+            ) state.playbackSpeed else 0f,
+        )
+    }
 
     override val supportedActions: Flow<SupportedActions> = channelFlow {
         currentState.collectLatest { state ->

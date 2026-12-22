@@ -1081,6 +1081,15 @@
     <string name="music_widget_device_bluetooth">Bluetooth</string>
     <string name="music_widget_device_speaker">Speaker</string>
     <string name="music_widget_device_remote">Another device</string>
+    <string name="player_close">Close</string>
+    <string name="player_open_app">Open music app</string>
+    <string name="player_show_lyrics">Show lyrics</string>
+    <string name="player_hide_lyrics">Hide lyrics</string>
+    <string name="player_show_controls">Show controls</string>
+    <string name="player_play_from_here">Play from here</string>
+    <string name="player_lyrics_loading">Looking for lyrics…</string>
+    <string name="player_lyrics_not_found">No lyrics found</string>
+    <string name="player_lyrics_error">Couldn\'t load the lyrics. Tap to try again.</string>
     <string name="calendar_widget_previous_day">Previous day</string>
     <string name="calendar_widget_next_day">Next day</string>
     <string name="calendar_widget_create_event">Create new event</string>

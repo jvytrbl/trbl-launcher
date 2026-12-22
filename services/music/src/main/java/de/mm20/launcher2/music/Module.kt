@@ -5,4 +5,5 @@ import org.koin.dsl.module
 
 val musicModule = module {
     single<MusicService> { MusicServiceImpl(androidContext(), get(), get()) }
+    single<LyricsRepository> { LyricsRepositoryImpl(androidContext()) }
 }

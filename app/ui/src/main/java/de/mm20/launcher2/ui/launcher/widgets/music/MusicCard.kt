@@ -103,12 +103,14 @@ internal fun MusicCard(
     playbackDevice: PlaybackDevice? = null,
     onDeviceClick: () -> Unit = {},
     playerPackage: String? = null,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     coverModifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -179,67 +181,91 @@ internal fun MusicCard(
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Column {
                     Progress(position, duration, onSeek)
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                    ) {
-                        // Smaller buttons on narrow screens
-                        val scale = (maxWidth / 250.dp).coerceAtMost(1f)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement =
-                                if (shuffleMode != null && repeatMode != null) Arrangement.SpaceBetween
-                                else Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (shuffleMode != null) {
-                                PlayModeButton(
-                                    mode = shuffleMode,
-                                    icon = ShuffleIcon,
-                                    label = stringResource(R.string.music_widget_shuffle),
-                                    playerPackage = playerPackage,
-                                    width = 38.dp * scale,
-                                    onClick = onToggleShuffle,
-                                )
-                            }
-                            if (onPrevious != null) {
-                                GlassButton(
-                                    icon = PreviousIcon,
-                                    label = stringResource(R.string.music_widget_previous_track),
-                                    size = 46.dp * scale,
-                                    onClick = onPrevious,
-                                )
-                            }
-                            GlassButton(
-                                icon = if (isPlaying) PauseIcon else PlayIcon,
-                                label = stringResource(
-                                    if (isPlaying) R.string.music_widget_pause else R.string.music_widget_play
-                                ),
-                                size = 58.dp * scale,
-                                onClick = onTogglePause,
-                            )
-                            if (onNext != null) {
-                                GlassButton(
-                                    icon = NextIcon,
-                                    label = stringResource(R.string.music_widget_next_track),
-                                    size = 46.dp * scale,
-                                    onClick = onNext,
-                                )
-                            }
-                            if (repeatMode != null) {
-                                PlayModeButton(
-                                    mode = repeatMode,
-                                    icon = if (repeatMode == PlayMode.Standard(PlayMode.State.One)) RepeatOneIcon else RepeatIcon,
-                                    label = stringResource(R.string.music_widget_repeat),
-                                    playerPackage = playerPackage,
-                                    width = 38.dp * scale,
-                                    onClick = onCycleRepeat,
-                                )
-                            }
-                        }
-                    }
+                    PlaybackControls(
+                        isPlaying = isPlaying,
+                        onPrevious = onPrevious,
+                        onTogglePause = onTogglePause,
+                        onNext = onNext,
+                        shuffleMode = shuffleMode,
+                        onToggleShuffle = onToggleShuffle,
+                        repeatMode = repeatMode,
+                        onCycleRepeat = onCycleRepeat,
+                        playerPackage = playerPackage,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
+            }
+        }
+    }
+}
+
+/** Buttons shrink on narrow screens, and grow up to [maxScale] on wide ones. */
+@Composable
+internal fun PlaybackControls(
+    isPlaying: Boolean,
+    onPrevious: (() -> Unit)?,
+    onTogglePause: () -> Unit,
+    onNext: (() -> Unit)?,
+    shuffleMode: PlayMode?,
+    onToggleShuffle: () -> Unit,
+    repeatMode: PlayMode?,
+    onCycleRepeat: () -> Unit,
+    playerPackage: String?,
+    modifier: Modifier = Modifier,
+    maxScale: Float = 1f,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val scale = (maxWidth / 250.dp).coerceAtMost(maxScale)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement =
+                if (shuffleMode != null && repeatMode != null) Arrangement.SpaceBetween
+                else Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (shuffleMode != null) {
+                PlayModeButton(
+                    mode = shuffleMode,
+                    icon = ShuffleIcon,
+                    label = stringResource(R.string.music_widget_shuffle),
+                    playerPackage = playerPackage,
+                    width = 38.dp * scale,
+                    onClick = onToggleShuffle,
+                )
+            }
+            if (onPrevious != null) {
+                GlassButton(
+                    icon = PreviousIcon,
+                    label = stringResource(R.string.music_widget_previous_track),
+                    size = 46.dp * scale,
+                    onClick = onPrevious,
+                )
+            }
+            GlassButton(
+                icon = if (isPlaying) PauseIcon else PlayIcon,
+                label = stringResource(
+                    if (isPlaying) R.string.music_widget_pause else R.string.music_widget_play
+                ),
+                size = 58.dp * scale,
+                onClick = onTogglePause,
+            )
+            if (onNext != null) {
+                GlassButton(
+                    icon = NextIcon,
+                    label = stringResource(R.string.music_widget_next_track),
+                    size = 46.dp * scale,
+                    onClick = onNext,
+                )
+            }
+            if (repeatMode != null) {
+                PlayModeButton(
+                    mode = repeatMode,
+                    icon = if (repeatMode == PlayMode.Standard(PlayMode.State.One)) RepeatOneIcon else RepeatIcon,
+                    label = stringResource(R.string.music_widget_repeat),
+                    playerPackage = playerPackage,
+                    width = 38.dp * scale,
+                    onClick = onCycleRepeat,
+                )
             }
         }
     }
@@ -258,7 +284,7 @@ internal fun MusicCover(art: Bitmap) {
 }
 
 @Composable
-private fun Progress(position: Long?, duration: Long?, onSeek: ((Long) -> Unit)?) {
+internal fun Progress(position: Long?, duration: Long?, onSeek: ((Long) -> Unit)?) {
     val hasProgress = position != null && duration != null && duration > 0
     if (!hasProgress || onSeek == null) {
         Box(
@@ -326,7 +352,7 @@ private fun ProgressTrack(progress: () -> Float) {
 }
 
 @Composable
-private fun DeviceIcon(device: PlaybackDevice, onClick: () -> Unit) {
+internal fun DeviceIcon(device: PlaybackDevice, size: Dp = 28.dp, onClick: () -> Unit) {
     val name = device.name ?: stringResource(
         when (device.type) {
             PlaybackDevice.Type.Phone -> R.string.music_widget_device_phone
@@ -339,7 +365,7 @@ private fun DeviceIcon(device: PlaybackDevice, onClick: () -> Unit) {
     val description = stringResource(R.string.music_widget_playing_on, name)
     Box(
         modifier = Modifier
-            .size(28.dp)
+            .size(size)
             .clip(CircleShape)
             .background(LocalContentColor.current.copy(alpha = 0.12f))
             .clickable(
@@ -357,7 +383,7 @@ private fun DeviceIcon(device: PlaybackDevice, onClick: () -> Unit) {
                 PlaybackDevice.Type.Speaker, PlaybackDevice.Type.Remote -> SpeakerIcon
             },
             contentDescription = null,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(size * 0.57f),
             tint = LocalContentColor.current.copy(alpha = 0.8f),
         )
     }
@@ -463,7 +489,7 @@ private fun GlassButton(
     }
 }
 
-private fun smallIcon(name: String, pathData: String): ImageVector =
+internal fun smallIcon(name: String, pathData: String): ImageVector =
     ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
@@ -515,7 +541,7 @@ private fun playerIcon(name: String, pathData: String): ImageVector =
         strokeLineJoin = StrokeJoin.Round,
     ).build()
 
-private val PreviousIcon = playerIcon("Previous", "M16 7.5V24.5L3 16ZM29 7.5V24.5L16 16Z")
-private val NextIcon = playerIcon("Next", "M16 7.5V24.5L29 16ZM3 7.5V24.5L16 16Z")
-private val PlayIcon = playerIcon("Play", "M9 5V27L27 16Z")
-private val PauseIcon = playerIcon("Pause", "M7.5 5H12.5V27H7.5ZM19.500 5H24.500V27H19.500Z")
+internal val PreviousIcon = playerIcon("Previous", "M16 7.5V24.5L3 16ZM29 7.5V24.5L16 16Z")
+internal val NextIcon = playerIcon("Next", "M16 7.5V24.5L29 16ZM3 7.5V24.5L16 16Z")
+internal val PlayIcon = playerIcon("Play", "M9 5V27L27 16Z")
+internal val PauseIcon = playerIcon("Pause", "M7.5 5H12.5V27H7.5ZM19.500 5H24.500V27H19.500Z")
