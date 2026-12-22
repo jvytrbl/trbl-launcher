@@ -23,7 +23,7 @@ internal suspend fun showOutputSwitcher(activity: Activity, playerPackage: Strin
                 .putExtra("package_name", playerPackage)
         )
         // The dialog takes the focus when it opens
-        repeat(12) {
+        repeat(30) {
             delay(100)
             if (!activity.hasWindowFocus()) return
         }
