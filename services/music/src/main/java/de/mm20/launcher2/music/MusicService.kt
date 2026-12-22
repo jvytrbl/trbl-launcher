@@ -369,6 +369,8 @@ internal class MusicServiceImpl(
 
             if (lastBitmap != null && lastBitmap!!.sameAs(bitmap))
                 return@collectLatest
+            send(bitmap)
+            lastBitmap = bitmap
             withContext(Dispatchers.IO) {
                 if (bitmap == null) {
                     preferences.edit {
@@ -376,14 +378,14 @@ internal class MusicServiceImpl(
                     }
                 } else {
                     val file = java.io.File(context.filesDir, "album_art")
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, file.outputStream())
+                    file.outputStream().use {
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
                     preferences.edit {
                         putString(PREFS_KEY_ALBUM_ART, "notnull")
                     }
                 }
             }
-            send(bitmap)
-            lastBitmap = bitmap
         }
     }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
 

@@ -90,7 +90,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.mm20.launcher2.music.PlayMode
@@ -112,6 +111,7 @@ import de.mm20.launcher2.ui.launcher.widgets.music.smallIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.pow
 
 internal enum class PlayerMode {
     /** Large cover, with a lyrics card below */
@@ -314,22 +314,23 @@ private fun Background(albumArt: Bitmap?) {
     }
 }
 
-private const val MaxBackgroundBrightness = 0.42f
+/** White text on this luminance has a contrast of 5 : 1 */
+private const val MaxBackgroundLuminance = 0.16f
 
 internal fun blurCover(albumArt: Bitmap, sigma: Float): Bitmap {
     val software = albumArt.copy(Bitmap.Config.ARGB_8888, false) ?: albumArt
     val blurred = blurForScreen(software, sigma)
     val pixels = IntArray(blurred.width * blurred.height)
     blurred.getPixels(pixels, 0, blurred.width, 0, 0, blurred.width, blurred.height)
-    val hsl = FloatArray(3)
-    val brightness = pixels.maxOf { android.graphics.Color.luminance(it) }
-        .let { Math.pow(it.toDouble(), 1 / 2.2).toFloat() }
-    val factor = (MaxBackgroundBrightness / brightness.coerceAtLeast(0.01f)).coerceAtMost(0.85f)
+    val luminance = pixels.maxOf { android.graphics.Color.luminance(it) }.coerceAtLeast(0.001f)
+    val brightness = (MaxBackgroundLuminance / luminance).pow(1 / 2.4f).coerceAtMost(0.85f)
     for (i in pixels.indices) {
-        ColorUtils.colorToHSL(pixels[i], hsl)
-        hsl[1] = (hsl[1] * 1.25f).coerceAtMost(1f)
-        hsl[2] *= factor
-        pixels[i] = ColorUtils.HSLToColor(hsl)
+        val color = pixels[i]
+        pixels[i] = android.graphics.Color.rgb(
+            (android.graphics.Color.red(color) * brightness).toInt(),
+            (android.graphics.Color.green(color) * brightness).toInt(),
+            (android.graphics.Color.blue(color) * brightness).toInt(),
+        )
     }
     return Bitmap.createBitmap(pixels, blurred.width, blurred.height, Bitmap.Config.ARGB_8888)
 }
