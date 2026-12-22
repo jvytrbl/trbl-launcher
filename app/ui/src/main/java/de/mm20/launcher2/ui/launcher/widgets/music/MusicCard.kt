@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import de.mm20.launcher2.music.PlayMode
 import de.mm20.launcher2.music.PlaybackDevice
@@ -229,7 +231,7 @@ internal fun PlaybackControls(
                     icon = ShuffleIcon,
                     label = stringResource(R.string.music_widget_shuffle),
                     playerPackage = playerPackage,
-                    width = 38.dp * scale,
+                    scale = scale,
                     onClick = onToggleShuffle,
                 )
             }
@@ -263,7 +265,7 @@ internal fun PlaybackControls(
                     icon = if (repeatMode == PlayMode.Standard(PlayMode.State.One)) RepeatOneIcon else RepeatIcon,
                     label = stringResource(R.string.music_widget_repeat),
                     playerPackage = playerPackage,
-                    width = 38.dp * scale,
+                    scale = scale,
                     onClick = onCycleRepeat,
                 )
             }
@@ -395,7 +397,7 @@ private fun PlayModeButton(
     icon: ImageVector,
     label: String,
     playerPackage: String?,
-    width: Dp,
+    scale: Float,
     onClick: () -> Unit,
 ) {
     val state = (mode as? PlayMode.Standard)?.state
@@ -409,7 +411,7 @@ private fun PlayModeButton(
     val color = LocalContentColor.current
     Box(
         modifier = Modifier
-            .size(width, 44.dp)
+            .size(38.dp * scale, 44.dp * scale.coerceAtLeast(1f))
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
@@ -430,29 +432,57 @@ private fun PlayModeButton(
         Icon(
             painter = customIcon ?: rememberVectorPainter(icon),
             contentDescription = null,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size((if (customIcon != null) 27.dp else 24.dp) * scale),
             tint = if (state == PlayMode.State.Off) color.copy(alpha = 0.6f) else color,
         )
     }
 }
 
-/** Icon that the player provides for [mode]. It shows whether the mode is on. */
+/**
+ * Icon that the player provides for [mode]. It shows whether the mode is on.
+ * Players leave different amounts of empty space around their icons, which is removed.
+ */
 @Composable
 private fun rememberPlayerIcon(mode: PlayMode.Custom, playerPackage: String?): Painter? {
     val context = LocalContext.current
-    val size = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val size = with(LocalDensity.current) { 96.dp.roundToPx() }
     return remember(mode.action.icon, playerPackage, size) {
         if (playerPackage == null) return@remember null
         try {
             val resources = context.packageManager.getResourcesForApplication(playerPackage)
             ResourcesCompat.getDrawable(resources, mode.action.icon, null)
-                ?.toBitmap(size, size)
+                ?.toBitmap(size, size, Bitmap.Config.ARGB_8888)
+                ?.let { trimIcon(it) }
                 ?.let { BitmapPainter(it.asImageBitmap()) }
         } catch (_: PackageManager.NameNotFoundException) {
             null
         } catch (_: Resources.NotFoundException) {
             null
         }
+    }
+}
+
+/** Cuts [icon] to the smallest centered square. Null if it is empty. */
+internal fun trimIcon(icon: Bitmap): Bitmap? {
+    val pixels = IntArray(icon.width * icon.height)
+    icon.getPixels(pixels, 0, icon.width, 0, 0, icon.width, icon.height)
+    var left = icon.width
+    var top = icon.height
+    var right = -1
+    var bottom = -1
+    for (i in pixels.indices) {
+        if (pixels[i] ushr 24 < 24) continue
+        left = minOf(left, i % icon.width)
+        right = maxOf(right, i % icon.width)
+        top = minOf(top, i / icon.width)
+        bottom = maxOf(bottom, i / icon.width)
+    }
+    if (right < 0) return null
+    val width = right - left + 1
+    val height = bottom - top + 1
+    val size = maxOf(width, height)
+    return createBitmap(size, size).applyCanvas {
+        drawBitmap(icon, (size - width) / 2f - left, (size - height) / 2f - top, null)
     }
 }
 

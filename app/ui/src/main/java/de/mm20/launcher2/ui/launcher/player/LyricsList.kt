@@ -221,10 +221,13 @@ private fun LyricsLine(
         }
         Text(
             text = line.text,
+            color = Color.Transparent,
             style = style,
             textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
             onTextLayout = { layout = it },
-            modifier = clickModifier.drawWithContent {
+            // Drawn outside of the click area, which would cut off the glow
+            modifier = Modifier.drawWithContent {
+                drawContent()
                 val result = layout ?: return@drawWithContent
                 if (activeness > 0f && words.isNotEmpty()) {
                     val now = position()
@@ -239,7 +242,7 @@ private fun LyricsLine(
                         shadow = glow(activeness * 0.45f),
                     )
                 }
-            },
+            }.then(clickModifier),
         )
     }
 }

@@ -50,7 +50,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -98,7 +97,6 @@ import de.mm20.launcher2.music.PlaybackDevice
 import de.mm20.launcher2.music.PlaybackState
 import de.mm20.launcher2.music.SupportedActions
 import de.mm20.launcher2.ui.R
-import de.mm20.launcher2.ui.glass.blurForScreen
 import de.mm20.launcher2.ui.launcher.widgets.music.DeviceIcon
 import de.mm20.launcher2.ui.launcher.widgets.music.MusicWidgetVM
 import de.mm20.launcher2.ui.launcher.widgets.music.NextIcon
@@ -108,10 +106,7 @@ import de.mm20.launcher2.ui.launcher.widgets.music.PlaybackControls
 import de.mm20.launcher2.ui.launcher.widgets.music.PreviousIcon
 import de.mm20.launcher2.ui.launcher.widgets.music.Progress
 import de.mm20.launcher2.ui.launcher.widgets.music.smallIcon
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlin.math.pow
 
 internal enum class PlayerMode {
     /** Large cover, with a lyrics card below */
@@ -270,7 +265,7 @@ internal fun PlayerContent(
                 .fillMaxSize()
                 .background(Color(0xFF17171B))
         ) {
-            Background(info.albumArt)
+            AmbientBackground(info.albumArt, isMoving = info.isPlaying)
             AnimatedContent(
                 targetState = mode == PlayerMode.Cover,
                 transitionSpec = {
@@ -295,44 +290,6 @@ internal fun PlayerContent(
             }
         }
     }
-}
-
-/** The blurred cover, dark enough for white text */
-@Composable
-private fun Background(albumArt: Bitmap?) {
-    val sigma = with(LocalDensity.current) { 56.dp.toPx() }
-    val background by produceState<Bitmap?>(null, albumArt) {
-        value = albumArt?.let { withContext(Dispatchers.Default) { blurCover(it, sigma) } }
-    }
-    Crossfade(background, animationSpec = tween(700), label = "background") {
-        if (it != null) Image(
-            bitmap = remember(it) { it.asImageBitmap() },
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-    }
-}
-
-/** White text on this luminance has a contrast of 5 : 1 */
-private const val MaxBackgroundLuminance = 0.16f
-
-internal fun blurCover(albumArt: Bitmap, sigma: Float): Bitmap {
-    val software = albumArt.copy(Bitmap.Config.ARGB_8888, false) ?: albumArt
-    val blurred = blurForScreen(software, sigma)
-    val pixels = IntArray(blurred.width * blurred.height)
-    blurred.getPixels(pixels, 0, blurred.width, 0, 0, blurred.width, blurred.height)
-    val luminance = pixels.maxOf { android.graphics.Color.luminance(it) }.coerceAtLeast(0.001f)
-    val brightness = (MaxBackgroundLuminance / luminance).pow(1 / 2.4f).coerceAtMost(0.85f)
-    for (i in pixels.indices) {
-        val color = pixels[i]
-        pixels[i] = android.graphics.Color.rgb(
-            (android.graphics.Color.red(color) * brightness).toInt(),
-            (android.graphics.Color.green(color) * brightness).toInt(),
-            (android.graphics.Color.blue(color) * brightness).toInt(),
-        )
-    }
-    return Bitmap.createBitmap(pixels, blurred.width, blurred.height, Bitmap.Config.ARGB_8888)
 }
 
 @Composable
@@ -533,35 +490,46 @@ private fun LyricsPage(
             }
         }
 
-        AnimatedContent(
-            targetState = showControls,
-            modifier = Modifier
+        Box(
+            Modifier
                 .align(Alignment.BottomCenter)
                 .onSizeChanged { panelHeight = with(density) { it.height.toDp() } }
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp)
-                .fillMaxWidth()
-                .glassPanel(RoundedCornerShape(28.dp)),
-            transitionSpec = {
-                (fadeIn(tween(300, delayMillis = 120)) togetherWith fadeOut(tween(160)))
-                    .using(SizeTransform { _, _ -> tween(420) })
-            },
-            contentAlignment = Alignment.BottomCenter,
-            label = "controls",
-        ) { showAll ->
-            if (showAll) {
-                Column(
-                    Modifier
-                        .onAnyTouch(onInteraction)
-                        .onSwipeDown(onHideLyrics)
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
-                ) {
-                    ProgressWithTime(info, actions, position)
-                    Controls(info, actions, Modifier.padding(top = 8.dp))
+        ) {
+            // Not on the content itself, which is drawn again in every frame
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer()
+                    .glassPanel(RoundedCornerShape(28.dp))
+            )
+            AnimatedContent(
+                targetState = showControls,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp)),
+                transitionSpec = {
+                    (fadeIn(tween(300, delayMillis = 120)) togetherWith fadeOut(tween(160)))
+                        .using(SizeTransform { _, _ -> tween(420) })
+                },
+                contentAlignment = Alignment.BottomCenter,
+                label = "controls",
+            ) { showAll ->
+                if (showAll) {
+                    Column(
+                        Modifier
+                            .onAnyTouch(onInteraction)
+                            .onSwipeDown(onHideLyrics)
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                    ) {
+                        ProgressWithTime(info, actions, position)
+                        Controls(info, actions, Modifier.padding(top = 8.dp))
+                    }
+                } else {
+                    SlimBar(info, actions, position, onClick = onShowControls)
                 }
-            } else {
-                SlimBar(info, actions, position, onClick = onShowControls)
             }
         }
     }
@@ -802,7 +770,8 @@ private fun Modifier.glassPanel(shape: Shape): Modifier =
         .background(
             Brush.verticalGradient(
                 listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.09f))
-            )
+            ),
+            shape,
         )
         .border(
             width = 1.dp,
