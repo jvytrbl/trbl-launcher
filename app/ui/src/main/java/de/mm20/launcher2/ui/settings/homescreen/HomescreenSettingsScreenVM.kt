@@ -1,11 +1,7 @@
 package de.mm20.launcher2.ui.settings.homescreen
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.view.WindowManager
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,7 +19,6 @@ import de.mm20.launcher2.preferences.SystemBarColors
 import de.mm20.launcher2.preferences.ui.ClockWidgetSettings
 import de.mm20.launcher2.preferences.ui.GestureSettings
 import de.mm20.launcher2.preferences.ui.UiSettings
-import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.glass.GlassWallpaperStore
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
@@ -63,28 +58,11 @@ class HomescreenSettingsScreenVM(
         uiSettings.setWallpaperBlurRadius(blurWallpaperRadius)
     }
 
-    fun openWallpaperChooser(context: AppCompatActivity) {
-        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), null))
-    }
-
     val glassWallpaper = GlassWallpaperStore.wallpaper
 
     fun loadGlassWallpaper(context: Context) {
         val appContext = context.applicationContext
         viewModelScope.launch { GlassWallpaperStore.load(appContext) }
-    }
-
-    fun setGlassWallpaper(context: Context, uri: Uri) {
-        val appContext = context.applicationContext
-        viewModelScope.launch {
-            if (!GlassWallpaperStore.set(appContext, uri)) {
-                Toast.makeText(
-                    appContext,
-                    R.string.preference_glass_wallpaper_error,
-                    Toast.LENGTH_LONG,
-                ).show()
-            }
-        }
     }
 
     fun removeGlassWallpaper(context: Context) {

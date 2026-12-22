@@ -1,5 +1,10 @@
 package de.mm20.launcher2.ui.launcher.widgets
 
+import de.mm20.launcher2.ui.locals.LocalDimWallpaper
+import de.mm20.launcher2.ui.glass.glass
+import de.mm20.launcher2.ui.glass.LocalGlassWallpaper
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -153,6 +158,7 @@ fun WidgetColumn(
 
         val editButton by viewModel.editButton.collectAsState()
         if (editMode || editButton == true) {
+            val glassWallpaper = LocalGlassWallpaper.current
             val title = stringResource(
                 if (editMode) R.string.widget_add_widget
                 else R.string.menu_edit_widgets,
@@ -161,7 +167,19 @@ fun WidgetColumn(
             Button(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 8.dp)
+                    .then(
+                        if (glassWallpaper == null) Modifier else Modifier.glass(
+                            wallpaper = glassWallpaper,
+                            tint = MaterialTheme.colorScheme.surface,
+                            shape = CircleShape,
+                            dim = LocalDimWallpaper.current,
+                        )
+                    ),
+                colors = if (glassWallpaper == null) ButtonDefaults.buttonColors()
+                else ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                 onClick = {
                     if (!editMode) {

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
@@ -34,14 +35,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
 
-private const val TintAlpha = 0.47f
+private const val TintAlpha = 0.14f
+/** How much the wallpaper is darkened (or lightened, for a light tint) so that text stays readable */
+private const val ShadeAlpha = 0.36f
 private const val EdgeLightAlpha = 0.55f
+/** Without the shader, bright areas cannot be shaded more than dark ones, so all get more */
+private const val FlatShadeAlpha = 0.45f
 private val LensWidth = 18.dp
 private val LensStrength = 30.dp
 private val EdgeWidth = 1.dp
 
 /**
- * Smoky glass with a liquid edge: a tinted, blurred piece of [wallpaper] that is bent like a lens
+ * Clear glass with a liquid edge: a lightly tinted, blurred piece of [wallpaper] that is bent like a lens
  * near the edges.
  */
 fun Modifier.glass(
@@ -49,17 +54,19 @@ fun Modifier.glass(
     tint: Color,
     shape: Shape,
     dim: Boolean = false,
+    alpha: Float = 1f,
 ): Modifier = this
     .clip(shape)
-    .then(GlassElement(wallpaper, tint, shape, dim))
+    .then(GlassElement(wallpaper, tint, shape, dim, alpha))
 
 private data class GlassElement(
     val wallpaper: GlassWallpaper,
     val tint: Color,
     val shape: Shape,
     val dim: Boolean,
+    val alpha: Float,
 ) : ModifierNodeElement<GlassNode>() {
-    override fun create() = GlassNode(wallpaper, tint, shape, dim)
+    override fun create() = GlassNode(wallpaper, tint, shape, dim, alpha)
 
     override fun update(node: GlassNode) {
         if (node.wallpaper !== wallpaper) node.resetShader()
@@ -67,6 +74,7 @@ private data class GlassElement(
         node.tint = tint
         node.shape = shape
         node.dim = dim
+        node.alpha = alpha
         node.invalidateDraw()
     }
 }
@@ -76,6 +84,7 @@ private class GlassNode(
     var tint: Color,
     var shape: Shape,
     var dim: Boolean,
+    var alpha: Float,
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
 
     private var origin = Offset.Zero
@@ -105,9 +114,9 @@ private class GlassNode(
     }
 
     override fun ContentDrawScope.draw() {
-        if (!rootSize.isEmpty() && scale > 0f) {
+        if (!rootSize.isEmpty() && scale > 0f && alpha > 0f) {
             val cornerRadius = (shape as? CornerBasedShape)?.topStart?.toPx(size, this) ?: 0f
-            val smokedTint = tint.copy(alpha = TintAlpha)
+            val glassTint = tint.copy(alpha = TintAlpha)
             // Software canvases throw when they are asked to draw a runtime shader
             val lens = if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) lens() else null
             if (lens != null && isAtLeastApiLevel(33)) {
@@ -117,7 +126,8 @@ private class GlassNode(
                     origin = origin,
                     scale = scale,
                     rootSize = rootSize,
-                    tint = smokedTint,
+                    tint = glassTint,
+                    alpha = alpha,
                     dim = if (dim) WallpaperDimAlpha else 0f,
                     lensWidth = LensWidth.toPx(),
                     lensStrength = LensStrength.toPx(),
@@ -127,7 +137,7 @@ private class GlassNode(
                     it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, lens.paint)
                 }
             } else {
-                drawFlatGlass(smokedTint, cornerRadius)
+                drawFlatGlass(glassTint, cornerRadius)
             }
         }
         drawContent()
@@ -145,7 +155,7 @@ private class GlassNode(
     }
 
     /** Blur, tint and edge light without the lens effect, which needs Android 13 */
-    private fun ContentDrawScope.drawFlatGlass(smokedTint: Color, cornerRadius: Float) {
+    private fun ContentDrawScope.drawFlatGlass(glassTint: Color, cornerRadius: Float) {
         val image = wallpaper.blurred.asImageBitmap()
         val cover = CoverTransform(image.width, image.height, rootSize)
         withTransform({
@@ -153,10 +163,12 @@ private class GlassNode(
             translate(cover.offset.x - origin.x, cover.offset.y - origin.y)
             scale(cover.scale, cover.scale, Offset.Zero)
         }) {
-            drawImage(image, Offset.Zero)
+            drawImage(image, Offset.Zero, alpha = alpha)
         }
-        if (dim) drawRect(Color.Black.copy(alpha = WallpaperDimAlpha))
-        drawRect(smokedTint)
+        if (dim) drawRect(Color.Black.copy(alpha = WallpaperDimAlpha), alpha = alpha)
+        val shade = if (tint.luminance() < 0.5f) Color.Black else Color.White
+        drawRect(shade.copy(alpha = FlatShadeAlpha), alpha = alpha)
+        drawRect(glassTint, alpha = alpha)
         drawRoundRect(
             brush = Brush.linearGradient(
                 0f to Color.White.copy(alpha = EdgeLightAlpha),
@@ -165,6 +177,7 @@ private class GlassNode(
             ),
             cornerRadius = CornerRadius(cornerRadius),
             style = Stroke(EdgeWidth.toPx() * 2f),
+            alpha = alpha,
         )
     }
 }
@@ -189,6 +202,7 @@ private class LensShader(private val image: Bitmap) {
         scale: Float,
         rootSize: Size,
         tint: Color,
+        alpha: Float,
         dim: Float,
         lensWidth: Float,
         lensStrength: Float,
@@ -204,6 +218,8 @@ private class LensShader(private val image: Bitmap) {
         )
         shader.setFloatUniform("imageScale", scale / cover.scale)
         shader.setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
+        shader.setFloatUniform("alpha", alpha)
+        shader.setFloatUniform("shade", ShadeAlpha)
         shader.setFloatUniform("dim", dim)
         shader.setFloatUniform("lensWidth", lensWidth)
         shader.setFloatUniform("lensStrength", lensStrength)
@@ -219,6 +235,8 @@ uniform float cornerRadius;
 uniform float2 imageOrigin;
 uniform float imageScale;
 uniform float4 tint;
+uniform float alpha;
+uniform float shade;
 uniform float dim;
 uniform float lensWidth;
 uniform float lensStrength;
@@ -247,15 +265,17 @@ half4 main(float2 position) {
     float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
     color = clamp(mix(float3(luma), color, 1.3), 0.0, 1.0);
     color *= 1.0 - dim;
-    // More smoke where the wallpaper is close to the text color, to keep text readable
-    float contrast = abs(luma - dot(tint.rgb, float3(0.2126, 0.7152, 0.0722)));
-    color = mix(color, tint.rgb, (tint.a + 0.25 * contrast) * (1.0 - 0.35 * bend));
+    // Shade more where the wallpaper is close to the text color, to keep text readable
+    float tintLuma = dot(tint.rgb, float3(0.2126, 0.7152, 0.0722));
+    float contrast = abs(luma - tintLuma);
+    color = mix(color, float3(step(0.5, tintLuma)), shade * (0.55 + 1.3 * contrast));
+    color = mix(color, tint.rgb, tint.a);
 
     float facing = dot(normal, normalize(float2(-0.5, -1.0)));
     float light = 0.25 + 0.75 * max(facing, 0.0) + 0.35 * max(-facing, 0.0);
     float edge = 1.0 - smoothstep(edgeWidth * 0.5, edgeWidth * 1.5, d);
     float glow = bend * bend * 0.12;
     color = mix(color, float3(1.0), (edge * edgeLight + glow) * light);
-    return half4(half3(color), 1.0);
+    return half4(half3(color * alpha), alpha);
 }
 """

@@ -137,7 +137,9 @@ fun SearchBar(
         modifier = modifier
             .alpha(opacity),
         backgroundOpacity = backgroundOpacity,
-        elevation = elevation
+        elevation = elevation,
+        glass = true,
+        glassAlpha = backgroundOpacity,
     ) {
         CompositionLocalProvider(
             LocalContentColor provides contentColor

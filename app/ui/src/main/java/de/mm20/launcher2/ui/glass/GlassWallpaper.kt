@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.glass
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
@@ -7,15 +8,19 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
-import kotlinx.coroutines.CancellationException
+import de.mm20.launcher2.ui.R
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -47,8 +52,12 @@ val LocalGlassWallpaper = compositionLocalOf<GlassWallpaper?> { null }
 
 object GlassWallpaperStore {
     private const val FILE_NAME = "glass_wallpaper.jpg"
-    private const val GLASS_BLUR_DP = 16f
+    private const val GLASS_BLUR_DP = 9f
 
+    /** Extra resolution, so that the picture stays sharp when it is zoomed in */
+    private const val DECODE_SCALE = 1.5f
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private var loaded = false
 
@@ -71,31 +80,55 @@ object GlassWallpaperStore {
         }
     }
 
-    /** Copies the picture at [uri] into the app. Returns false if it could not be read or saved. */
-    suspend fun set(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            val file = file(context)
-            val tempFile = File(file.path + ".tmp")
+    /**
+     * Uses [image], which should have the size of the screen, as wallpaper of the launcher and of
+     * the phone's home screen. The lock screen is not changed.
+     * Returns false if it could not be saved. Setting the phone's wallpaper continues in the
+     * background, because Android restarts activities when the wallpaper colors change.
+     */
+    suspend fun set(context: Context, image: Bitmap): Boolean {
+        val appContext = context.applicationContext
+        if (!save(appContext, image)) return false
+        scope.launch {
             try {
-                val image = decode(context, uri)
-                tempFile.outputStream().use {
-                    if (!image.compress(Bitmap.CompressFormat.JPEG, 95, it)) {
-                        throw IOException("Wallpaper could not be encoded")
-                    }
-                }
-                if (!tempFile.renameTo(file)) throw IOException("Wallpaper could not be saved")
-                _wallpaper.value = create(image)
-                loaded = true
-                true
-            } catch (e: CancellationException) {
-                throw e
+                WallpaperManager.getInstance(appContext)
+                    .setBitmap(image, null, true, WallpaperManager.FLAG_SYSTEM)
             } catch (e: Exception) {
-                Log.e("GlassWallpaper", "Wallpaper could not be set", e)
-                tempFile.delete()
-                false
+                Log.e("GlassWallpaper", "System wallpaper could not be set", e)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        appContext,
+                        R.string.wallpaper_crop_system_error,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
             }
         }
+        return true
     }
+
+    private suspend fun save(context: Context, image: Bitmap): Boolean =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val file = file(context)
+                val tempFile = File(file.path + ".tmp")
+                try {
+                    tempFile.outputStream().use {
+                        if (!image.compress(Bitmap.CompressFormat.JPEG, 95, it)) {
+                            throw IOException("Wallpaper could not be encoded")
+                        }
+                    }
+                    if (!tempFile.renameTo(file)) throw IOException("Wallpaper could not be saved")
+                    _wallpaper.value = create(image)
+                    loaded = true
+                    true
+                } catch (e: IOException) {
+                    Log.e("GlassWallpaper", "Wallpaper could not be saved", e)
+                    tempFile.delete()
+                    false
+                }
+            }
+        }
 
     suspend fun clear(context: Context) = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -111,14 +144,27 @@ object GlassWallpaperStore {
         return GlassWallpaper(image, blurForScreen(image, GLASS_BLUR_DP * density))
     }
 
-    private fun decode(context: Context, uri: Uri): Bitmap {
+    /** Reads the picture at [uri], or returns null if that is not possible. */
+    suspend fun decode(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            decodeOrThrow(context, uri)
+        } catch (e: IOException) {
+            Log.e("GlassWallpaper", "Picture could not be read", e)
+            null
+        } catch (e: SecurityException) {
+            Log.e("GlassWallpaper", "Picture could not be read", e)
+            null
+        }
+    }
+
+    private fun decodeOrThrow(context: Context, uri: Uri): Bitmap {
         val resolver = context.contentResolver
         if (isAtLeastApiLevel(28)) {
             return ImageDecoder.decodeBitmap(
                 ImageDecoder.createSource(resolver, uri)
             ) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val scale = coverScale(info.size.width, info.size.height)
+                val scale = coverScale(info.size.width, info.size.height) * DECODE_SCALE
                 if (scale < 1f) {
                     decoder.setTargetSize(
                         (info.size.width * scale).roundToInt().coerceAtLeast(1),
@@ -131,7 +177,7 @@ object GlassWallpaperStore {
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0) throw IOException("Not a readable picture")
         val options = BitmapFactory.Options().apply {
-            inSampleSize = (1f / coverScale(bounds.outWidth, bounds.outHeight)).toInt()
+            inSampleSize = (1f / (coverScale(bounds.outWidth, bounds.outHeight) * DECODE_SCALE)).toInt()
                 .coerceAtLeast(1)
         }
         return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }

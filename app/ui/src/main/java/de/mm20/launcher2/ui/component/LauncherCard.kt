@@ -1,6 +1,7 @@
 package de.mm20.launcher2.ui.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -15,6 +16,8 @@ import de.mm20.launcher2.ui.locals.LocalDimWallpaper
 import de.mm20.launcher2.ui.locals.LocalCardStyle
 import de.mm20.launcher2.ui.theme.transparency.transparency
 
+private val GlassCardShape = RoundedCornerShape(26.dp)
+
 @Composable
 fun LauncherCard(
     modifier: Modifier = Modifier,
@@ -28,6 +31,7 @@ fun LauncherCard(
         )
     ),
     glass: Boolean = false,
+    glassAlpha: Float = 1f,
     content: @Composable () -> Unit = {}
 ) {
     val glassWallpaper = if (glass) LocalGlassWallpaper.current else null
@@ -36,8 +40,9 @@ fun LauncherCard(
             modifier = modifier.glass(
                 wallpaper = glassWallpaper,
                 tint = MaterialTheme.colorScheme.surface,
-                shape = shape,
+                shape = GlassCardShape,
                 dim = LocalDimWallpaper.current,
+                alpha = glassAlpha,
             ),
             content = content,
             contentColor = MaterialTheme.colorScheme.onSurface,

@@ -1,10 +1,11 @@
 package de.mm20.launcher2.ui.settings.homescreen
 
+import android.content.Intent
+import de.mm20.launcher2.ui.glass.WallpaperCropActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +95,11 @@ fun HomescreenSettingsScreen() {
     val glassWallpaperPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) viewModel.setGlassWallpaper(context, uri)
+        if (uri != null) {
+            context.startActivity(
+                Intent(context, WallpaperCropActivity::class.java).setData(uri)
+            )
+        }
     }
 
     PreferenceScreen(title = stringResource(id = R.string.preference_screen_homescreen)) {
@@ -197,13 +202,6 @@ fun HomescreenSettingsScreen() {
             PreferenceCategory(stringResource(id = R.string.preference_category_wallpaper)) {
                 Preference(
                     title = stringResource(R.string.wallpaper),
-                    summary = stringResource(R.string.preference_wallpaper_summary),
-                    onClick = {
-                        viewModel.openWallpaperChooser(context as AppCompatActivity)
-                    }
-                )
-                Preference(
-                    title = stringResource(R.string.preference_glass_wallpaper),
                     summary = stringResource(R.string.preference_glass_wallpaper_summary),
                     onClick = {
                         glassWallpaperPicker.launch(

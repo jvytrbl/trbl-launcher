@@ -1624,8 +1624,9 @@ private fun SecondaryPage(
 
     if (component != null) {
         val backgroundAlpha =
-            if (component is WidgetsComponent && LocalGlassWallpaper.current != null) {
-                MaterialTheme.transparency.background.coerceAtMost(0.2f)
+            if (LocalGlassWallpaper.current != null) {
+                MaterialTheme.transparency.background
+                    .coerceAtMost(if (component is WidgetsComponent) 0.2f else 0.6f)
             } else {
                 MaterialTheme.transparency.background
             }
