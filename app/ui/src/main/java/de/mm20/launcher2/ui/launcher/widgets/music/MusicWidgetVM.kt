@@ -3,12 +3,13 @@ package de.mm20.launcher2.ui.launcher.widgets.music
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
-import android.media.session.PlaybackState.CustomAction
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.ViewModel
 import de.mm20.launcher2.crashreporter.CrashReporter
 import de.mm20.launcher2.ktx.sendWithBackgroundPermission
 import de.mm20.launcher2.music.MusicService
+import de.mm20.launcher2.music.PlayMode
+import de.mm20.launcher2.music.PlaybackDevice
 import de.mm20.launcher2.music.PlaybackState
 import de.mm20.launcher2.music.SupportedActions
 import de.mm20.launcher2.permissions.PermissionGroup
@@ -30,6 +31,10 @@ class MusicWidgetVM: ViewModel(), KoinComponent {
     val position: Flow<Long?> = musicService.position
 
     val supportedActions: Flow<SupportedActions> = musicService.supportedActions
+
+    val shuffleMode: Flow<PlayMode?> = musicService.shuffleMode
+    val repeatMode: Flow<PlayMode?> = musicService.repeatMode
+    val playbackDevice: Flow<PlaybackDevice?> = musicService.playbackDevice
 
     val hasPermission = permissionsManager.hasPermission(PermissionGroup.Notifications)
 
@@ -64,8 +69,12 @@ class MusicWidgetVM: ViewModel(), KoinComponent {
         musicService.openPlayerChooser(context)
     }
 
-    fun performCustomAction(action: CustomAction) {
-        musicService.performCustomAction(action)
+    fun toggleShuffle() {
+        musicService.toggleShuffle()
+    }
+
+    fun cycleRepeat() {
+        musicService.cycleRepeat()
     }
 
     fun requestPermission(context: AppCompatActivity) {

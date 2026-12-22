@@ -14,6 +14,9 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.view.KeyEvent
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.toBitmap
@@ -26,6 +29,7 @@ import de.mm20.launcher2.notifications.NotificationRepository
 import de.mm20.launcher2.preferences.media.MediaSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -37,6 +41,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.isActive
@@ -56,6 +62,12 @@ interface MusicService {
 
     val supportedActions: Flow<SupportedActions>
 
+    /** Null if the player does not offer it */
+    val shuffleMode: Flow<PlayMode?>
+    val repeatMode: Flow<PlayMode?>
+
+    val playbackDevice: Flow<PlaybackDevice?>
+
     val lastPlayerPackage: String?
 
     fun next()
@@ -65,6 +77,8 @@ interface MusicService {
     fun togglePause()
     fun seekTo(position: Long)
     fun performCustomAction(action: CustomAction)
+    fun toggleShuffle()
+    fun cycleRepeat()
     fun openPlayer(): PendingIntent?
 
     fun openPlayerChooser(context: Context)
@@ -403,6 +417,51 @@ internal class MusicServiceImpl(
         }
     }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
 
+    private var compatController: MediaControllerCompat? = null
+
+    private val standardPlayModes: Flow<StandardPlayModes> = channelFlow {
+        currentMediaController.collectLatest { controller ->
+            send(StandardPlayModes())
+            if (controller == null) return@collectLatest
+            val compat = MediaControllerCompat(
+                context, MediaSessionCompat.Token.fromToken(controller.sessionToken)
+            )
+            fun update() {
+                trySend(StandardPlayModes(compat.shuffleMode, compat.repeatMode))
+            }
+
+            val callback = object : MediaControllerCompat.Callback() {
+                override fun onSessionReady() = update()
+                override fun onShuffleModeChanged(shuffleMode: Int) = update()
+                override fun onRepeatModeChanged(repeatMode: Int) = update()
+            }
+            try {
+                compatController = compat
+                compat.registerCallback(callback, Handler(Looper.getMainLooper()))
+                awaitCancellation()
+            } finally {
+                compat.unregisterCallback(callback)
+                compatController = null
+            }
+        }
+    }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
+
+    override val shuffleMode: Flow<PlayMode?> =
+        combine(currentState, standardPlayModes) { state, modes ->
+            state?.let { shuffleMode(it.actions, it.customActions, modes) }
+        }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
+
+    override val repeatMode: Flow<PlayMode?> =
+        combine(currentState, standardPlayModes) { state, modes ->
+            state?.let { repeatMode(it.actions, it.customActions, modes) }
+        }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val playbackDevice: Flow<PlaybackDevice?> =
+        currentMediaController.flatMapLatest {
+            if (it == null) flowOf(null) else playbackDevice(context, it)
+        }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
+
     private suspend fun loadBitmapFromUri(uri: Uri, size: Int): Bitmap? {
         var bitmap: Bitmap? = null
         try {
@@ -567,6 +626,35 @@ internal class MusicServiceImpl(
         scope.launch {
             val controller = currentMediaController.firstOrNull()
             controller?.transportControls?.sendCustomAction(action.action, action.extras)
+        }
+    }
+
+    override fun toggleShuffle() {
+        scope.launch {
+            when (val mode = shuffleMode.firstOrNull()) {
+                is PlayMode.Custom -> performCustomAction(mode.action)
+                is PlayMode.Standard -> compatController?.transportControls?.setShuffleMode(
+                    if (mode.state == PlayMode.State.Off) PlaybackStateCompat.SHUFFLE_MODE_ALL
+                    else PlaybackStateCompat.SHUFFLE_MODE_NONE
+                )
+                null -> {}
+            }
+        }
+    }
+
+    override fun cycleRepeat() {
+        scope.launch {
+            when (val mode = repeatMode.firstOrNull()) {
+                is PlayMode.Custom -> performCustomAction(mode.action)
+                is PlayMode.Standard -> compatController?.transportControls?.setRepeatMode(
+                    when (mode.state) {
+                        PlayMode.State.Off -> PlaybackStateCompat.REPEAT_MODE_ALL
+                        PlayMode.State.On -> PlaybackStateCompat.REPEAT_MODE_ONE
+                        PlayMode.State.One -> PlaybackStateCompat.REPEAT_MODE_NONE
+                    }
+                )
+                null -> {}
+            }
         }
     }
 

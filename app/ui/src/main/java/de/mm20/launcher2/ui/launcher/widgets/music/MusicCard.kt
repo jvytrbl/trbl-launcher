@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.widgets.music
 
+import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
@@ -40,30 +42,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.drawable.toBitmap
+import de.mm20.launcher2.music.PlayMode
+import de.mm20.launcher2.music.PlaybackDevice
 import de.mm20.launcher2.ui.R
 
 private val CoverSize = 148.dp
+private val ModeButtonSize = 40.dp
 private val CoverShape = RoundedCornerShape(18.dp)
 
 /** Now playing card with a large cover and round glass buttons */
@@ -81,112 +97,152 @@ internal fun MusicCard(
     onNext: (() -> Unit)?,
     onCoverClick: () -> Unit,
     onCoverLongClick: () -> Unit,
+    shuffleMode: PlayMode? = null,
+    onToggleShuffle: () -> Unit = {},
+    repeatMode: PlayMode? = null,
+    onCycleRepeat: () -> Unit = {},
+    playbackDevice: PlaybackDevice? = null,
+    playerPackage: String? = null,
     modifier: Modifier = Modifier,
     coverModifier: Modifier = Modifier,
 ) {
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val openPlayer = stringResource(R.string.music_widget_open_player)
-        Box(
-            modifier = coverModifier
-                .size(CoverSize)
-                .clip(CoverShape)
-                .combinedClickable(onClick = onCoverClick, onLongClick = onCoverLongClick)
-                .semantics { contentDescription = openPlayer },
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Crossfade(albumArt, label = "cover") { art ->
-                if (art != null) {
-                    MusicCover(art)
-                } else {
-                    Box(
+            val openPlayer = stringResource(R.string.music_widget_open_player)
+            Box(
+                modifier = coverModifier
+                    .size(CoverSize)
+                    .clip(CoverShape)
+                    .combinedClickable(onClick = onCoverClick, onLongClick = onCoverLongClick)
+                    .semantics { contentDescription = openPlayer },
+            ) {
+                Crossfade(albumArt, label = "cover") { art ->
+                    if (art != null) {
+                        MusicCover(art)
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(LocalContentColor.current.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.music_note_48px),
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    // Taller than the cover if the text needs it, for example with a large font size
+                    .heightIn(min = CoverSize)
+                    .padding(top = 2.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    val textModifier =
+                        if (isPlaying) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier
+                    Text(
+                        text = title,
+                        modifier = textModifier,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        maxLines = if (artist.isEmpty()) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (artist.isNotEmpty()) Text(
+                        text = artist,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(LocalContentColor.current.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.music_note_48px),
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                        )
+                            .padding(top = 2.dp)
+                            .then(textModifier),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = LocalContentColor.current.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column {
+                        Progress(position, duration, onSeek)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onPrevious != null) {
+                                GlassButton(
+                                    icon = PreviousIcon,
+                                    label = stringResource(R.string.music_widget_previous_track),
+                                    size = 48.dp,
+                                    iconSize = 23.dp,
+                                    onClick = onPrevious,
+                                )
+                            }
+                            GlassButton(
+                                icon = if (isPlaying) PauseIcon else PlayIcon,
+                                label = stringResource(
+                                    if (isPlaying) R.string.music_widget_pause else R.string.music_widget_play
+                                ),
+                                size = 58.dp,
+                                iconSize = 27.dp,
+                                onClick = onTogglePause,
+                            )
+                            if (onNext != null) {
+                                GlassButton(
+                                    icon = NextIcon,
+                                    label = stringResource(R.string.music_widget_next_track),
+                                    size = 48.dp,
+                                    iconSize = 23.dp,
+                                    onClick = onNext,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                // Taller than the cover if the text needs it, for example with a large font size
-                .heightIn(min = CoverSize)
-                .padding(top = 2.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column {
-                val textModifier =
-                    if (isPlaying) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier
-                Text(
-                    text = title,
-                    modifier = textModifier,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    maxLines = if (artist.isEmpty()) 2 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (artist.isNotEmpty()) Text(
-                    text = artist,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .then(textModifier),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LocalContentColor.current.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Column {
-                    Progress(position, duration, onSeek)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (onPrevious != null) {
-                            GlassButton(
-                                icon = PreviousIcon,
-                                label = stringResource(R.string.music_widget_previous_track),
-                                size = 48.dp,
-                                iconSize = 23.dp,
-                                onClick = onPrevious,
-                            )
-                        }
-                        GlassButton(
-                            icon = if (isPlaying) PauseIcon else PlayIcon,
-                            label = stringResource(
-                                if (isPlaying) R.string.music_widget_pause else R.string.music_widget_play
-                            ),
-                            size = 58.dp,
-                            iconSize = 27.dp,
-                            onClick = onTogglePause,
-                        )
-                        if (onNext != null) {
-                            GlassButton(
-                                icon = NextIcon,
-                                label = stringResource(R.string.music_widget_next_track),
-                                size = 48.dp,
-                                iconSize = 23.dp,
-                                onClick = onNext,
-                            )
-                        }
-                    }
+        if (playbackDevice != null || shuffleMode != null || repeatMode != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (playbackDevice != null) DevicePill(playbackDevice)
+                }
+                if (shuffleMode != null) {
+                    PlayModeButton(
+                        mode = shuffleMode,
+                        icon = ShuffleIcon,
+                        label = stringResource(R.string.music_widget_shuffle),
+                        playerPackage = playerPackage,
+                        onClick = onToggleShuffle,
+                    )
+                }
+                if (repeatMode != null) {
+                    PlayModeButton(
+                        mode = repeatMode,
+                        icon = if (repeatMode == PlayMode.Standard(PlayMode.State.One)) RepeatOneIcon else RepeatIcon,
+                        label = stringResource(R.string.music_widget_repeat),
+                        playerPackage = playerPackage,
+                        onClick = onCycleRepeat,
+                    )
                 }
             }
         }
@@ -274,6 +330,121 @@ private fun ProgressTrack(progress: () -> Float) {
 }
 
 @Composable
+private fun DevicePill(device: PlaybackDevice) {
+    val name = device.name ?: stringResource(
+        when (device.type) {
+            PlaybackDevice.Type.Phone -> R.string.music_widget_device_phone
+            PlaybackDevice.Type.Headphones -> R.string.music_widget_device_headphones
+            PlaybackDevice.Type.Bluetooth -> R.string.music_widget_device_bluetooth
+            PlaybackDevice.Type.Speaker -> R.string.music_widget_device_speaker
+            PlaybackDevice.Type.Remote -> R.string.music_widget_device_remote
+        }
+    )
+    val description = stringResource(R.string.music_widget_playing_on, name)
+    Row(
+        modifier = Modifier
+            .height(ModeButtonSize)
+            .glassSurface()
+            .padding(start = 12.dp, end = 16.dp)
+            .clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = when (device.type) {
+                PlaybackDevice.Type.Phone -> PhoneIcon
+                PlaybackDevice.Type.Headphones, PlaybackDevice.Type.Bluetooth -> HeadphonesIcon
+                PlaybackDevice.Type.Speaker, PlaybackDevice.Type.Remote -> SpeakerIcon
+            },
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PlayModeButton(
+    mode: PlayMode,
+    icon: ImageVector,
+    label: String,
+    playerPackage: String?,
+    onClick: () -> Unit,
+) {
+    val state = (mode as? PlayMode.Standard)?.state
+    val stateLabel = when (state) {
+        null -> null
+        PlayMode.State.Off -> stringResource(R.string.music_widget_mode_off)
+        PlayMode.State.On -> stringResource(R.string.music_widget_mode_on)
+        PlayMode.State.One -> stringResource(R.string.music_widget_repeat_one)
+    }
+    val customIcon = (mode as? PlayMode.Custom)?.let { rememberPlayerIcon(it, playerPackage) }
+    val color = LocalContentColor.current
+    Box(
+        modifier = Modifier
+            .size(ModeButtonSize)
+            .glassSurface()
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                if (stateLabel != null) stateDescription = stateLabel
+            }
+            .drawBehind {
+                if (state == PlayMode.State.On || state == PlayMode.State.One) {
+                    drawCircle(color, 1.5.dp.toPx(), Offset(size.width / 2f, size.height - 5.dp.toPx()))
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = customIcon ?: rememberVectorPainter(icon),
+            contentDescription = null,
+            modifier = Modifier.size(if (customIcon != null) 24.dp else 20.dp),
+            tint = if (state == PlayMode.State.Off) color.copy(alpha = 0.6f) else color,
+        )
+    }
+}
+
+/** Icon that the player provides for [mode]. It shows whether the mode is on. */
+@Composable
+private fun rememberPlayerIcon(mode: PlayMode.Custom, playerPackage: String?): Painter? {
+    val context = LocalContext.current
+    val size = with(LocalDensity.current) { 24.dp.roundToPx() }
+    return remember(mode.action.icon, playerPackage, size) {
+        if (playerPackage == null) return@remember null
+        try {
+            val resources = context.packageManager.getResourcesForApplication(playerPackage)
+            ResourcesCompat.getDrawable(resources, mode.action.icon, null)
+                ?.toBitmap(size, size)
+                ?.let { BitmapPainter(it.asImageBitmap()) }
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        } catch (_: Resources.NotFoundException) {
+            null
+        }
+    }
+}
+
+@Composable
+private fun Modifier.glassSurface(): Modifier {
+    val color = LocalContentColor.current
+    return clip(CircleShape)
+        .background(color.copy(alpha = 0.16f))
+        .border(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(color.copy(alpha = 0.7f), color.copy(alpha = 0.2f))
+            ),
+            shape = CircleShape,
+        )
+}
+
+@Composable
 private fun GlassButton(
     icon: ImageVector,
     label: String,
@@ -281,19 +452,10 @@ private fun GlassButton(
     iconSize: Dp,
     onClick: () -> Unit,
 ) {
-    val color = LocalContentColor.current
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.16f))
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(color.copy(alpha = 0.7f), color.copy(alpha = 0.2f))
-                ),
-                shape = CircleShape,
-            )
+            .glassSurface()
             .clickable(onClickLabel = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -301,6 +463,42 @@ private fun GlassButton(
         Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))
     }
 }
+
+private fun smallIcon(name: String, pathData: String): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = addPathNodes(pathData),
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ).build()
+
+private const val RepeatPath =
+    "M17 2.5L20 5.5L17 8.5M4 11V9.500A4 4 0 0 1 8 5.500H20M7 21.500L4 18.500L7 15.500M20 13V14.500A4 4 0 0 1 16 18.500H4"
+private val RepeatIcon = smallIcon("Repeat", RepeatPath)
+private val RepeatOneIcon = smallIcon("RepeatOne", RepeatPath + "M11 10.500L12.500 9.500V14.500")
+private val ShuffleIcon = smallIcon(
+    "Shuffle",
+    "M17 3.500L20 6.500L17 9.500M17 14.500L20 17.500L17 20.500M3 6.500H6L14 17.500H20M3 17.500H6L8 14.750M12 9.250L14 6.500H20"
+)
+private val HeadphonesIcon = smallIcon(
+    "Headphones",
+    "M4 15V12A8 8 0 0 1 20 12V15M4 14H7V20H5.500A1.500 1.500 0 0 1 4 18.500ZM20 14H17V20H18.500A1.500 1.500 0 0 0 20 18.500Z"
+)
+private val SpeakerIcon = smallIcon(
+    "Speaker",
+    "M8 3H16A2 2 0 0 1 18 5V19A2 2 0 0 1 16 21H8A2 2 0 0 1 6 19V5A2 2 0 0 1 8 3ZM12 7V7.010M12 11.500A3 3 0 0 1 12 17.500A3 3 0 0 1 12 11.500"
+)
+private val PhoneIcon = smallIcon(
+    "Phone",
+    "M9 3H15A2 2 0 0 1 17 5V19A2 2 0 0 1 15 21H9A2 2 0 0 1 7 19V5A2 2 0 0 1 9 3ZM11 18H13"
+)
 
 private fun playerIcon(name: String, pathData: String): ImageVector =
     ImageVector.Builder(

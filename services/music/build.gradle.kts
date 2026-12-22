@@ -43,6 +43,7 @@ android {
 dependencies {
     implementation(libs.bundles.kotlin)
     implementation(libs.androidx.core)
+    implementation(libs.androidx.media)
 
     implementation(libs.koin.android)
     implementation(libs.coil.core)

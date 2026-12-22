@@ -1069,6 +1069,17 @@
     <string name="music_widget_play">Play</string>
     <string name="music_widget_pause">Pause</string>
     <string name="music_widget_open_player">Open player</string>
+    <string name="music_widget_shuffle">Shuffle</string>
+    <string name="music_widget_repeat">Repeat</string>
+    <string name="music_widget_repeat_one">This song</string>
+    <string name="music_widget_mode_on">On</string>
+    <string name="music_widget_mode_off">Off</string>
+    <string name="music_widget_playing_on">Playing on %1$s</string>
+    <string name="music_widget_device_phone">This phone</string>
+    <string name="music_widget_device_headphones">Headphones</string>
+    <string name="music_widget_device_bluetooth">Bluetooth</string>
+    <string name="music_widget_device_speaker">Speaker</string>
+    <string name="music_widget_device_remote">Another device</string>
     <string name="calendar_widget_previous_day">Previous day</string>
     <string name="calendar_widget_next_day">Next day</string>
     <string name="calendar_widget_create_event">Create new event</string>

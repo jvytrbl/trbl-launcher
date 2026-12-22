@@ -40,6 +40,9 @@ fun MusicWidget(widget: MusicWidget) {
     val position by viewModel.position.collectAsStateWithLifecycle(null)
     val duration by viewModel.duration.collectAsStateWithLifecycle(null)
     val supportedActions by viewModel.supportedActions.collectAsStateWithLifecycle(SupportedActions())
+    val shuffleMode by viewModel.shuffleMode.collectAsStateWithLifecycle(null)
+    val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle(null)
+    val playbackDevice by viewModel.playbackDevice.collectAsStateWithLifecycle(null)
     val hasPermission by viewModel.hasPermission.collectAsStateWithLifecycle(true)
 
     val context = LocalContext.current
@@ -72,6 +75,12 @@ fun MusicWidget(widget: MusicWidget) {
             onPrevious = if (supportedActions.skipToPrevious) viewModel::skipPrevious else null,
             onTogglePause = viewModel::togglePause,
             onNext = if (supportedActions.skipToNext) viewModel::skipNext else null,
+            shuffleMode = shuffleMode,
+            onToggleShuffle = viewModel::toggleShuffle,
+            repeatMode = repeatMode,
+            onCycleRepeat = viewModel::cycleRepeat,
+            playbackDevice = playbackDevice,
+            playerPackage = viewModel.currentPlayerPackage,
             onCoverClick = { viewModel.openPlayer(context) },
             onCoverLongClick = { viewModel.openPlayerSelector(context) },
             coverModifier = Modifier.onGloballyPositioned {
