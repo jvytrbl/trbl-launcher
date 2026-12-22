@@ -9,6 +9,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.mm20.launcher2.ui.glass.LocalGlassWallpaper
+import de.mm20.launcher2.ui.glass.glass
+import de.mm20.launcher2.ui.locals.LocalDimWallpaper
 import de.mm20.launcher2.ui.locals.LocalCardStyle
 import de.mm20.launcher2.ui.theme.transparency.transparency
 
@@ -24,8 +27,24 @@ fun LauncherCard(
             1f
         )
     ),
+    glass: Boolean = false,
     content: @Composable () -> Unit = {}
 ) {
+    val glassWallpaper = if (glass) LocalGlassWallpaper.current else null
+    if (glassWallpaper != null) {
+        Surface(
+            modifier = modifier.glass(
+                wallpaper = glassWallpaper,
+                tint = MaterialTheme.colorScheme.surface,
+                shape = shape,
+                dim = LocalDimWallpaper.current,
+            ),
+            content = content,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = Color.Transparent,
+        )
+        return
+    }
     Surface(
         modifier = modifier,
         shape = shape,

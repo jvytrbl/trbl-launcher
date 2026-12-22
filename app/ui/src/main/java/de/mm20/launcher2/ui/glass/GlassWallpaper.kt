@@ -1,0 +1,206 @@
+package de.mm20.launcher2.ui.glass
+
+import android.content.Context
+import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.util.Log
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import de.mm20.launcher2.ktx.isAtLeastApiLevel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * A wallpaper that is drawn by the launcher itself, so that cards can show a blurred version of
+ * what is behind them. Android does not allow apps to read the system wallpaper.
+ */
+class GlassWallpaper(
+    val image: Bitmap,
+    /** Downscaled and blurred copy of [image]. Computed once, because the wallpaper is static. */
+    val blurred: Bitmap,
+)
+
+/** The scale and offset that make an image cover an area, like a center-cropped wallpaper. */
+internal class CoverTransform(imageWidth: Int, imageHeight: Int, area: Size) {
+    val scale = max(area.width / imageWidth, area.height / imageHeight)
+    val offset = Offset(
+        (area.width - imageWidth * scale) / 2f,
+        (area.height - imageHeight * scale) / 2f,
+    )
+}
+
+val LocalGlassWallpaper = compositionLocalOf<GlassWallpaper?> { null }
+
+object GlassWallpaperStore {
+    private const val FILE_NAME = "glass_wallpaper.jpg"
+    private const val GLASS_BLUR_DP = 16f
+
+    private val mutex = Mutex()
+    private var loaded = false
+
+    private val _wallpaper = MutableStateFlow<GlassWallpaper?>(null)
+    val wallpaper: StateFlow<GlassWallpaper?> = _wallpaper.asStateFlow()
+
+    /** Loads the saved wallpaper, if there is one. Only does work on the first call. */
+    suspend fun load(context: Context) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (loaded) return@withLock
+            loaded = true
+            val file = file(context)
+            if (!file.exists()) return@withLock
+            val image = BitmapFactory.decodeFile(file.path)
+            if (image == null) {
+                Log.e("GlassWallpaper", "Saved wallpaper could not be decoded")
+                return@withLock
+            }
+            _wallpaper.value = create(image)
+        }
+    }
+
+    /** Copies the picture at [uri] into the app. Returns false if it could not be read or saved. */
+    suspend fun set(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val file = file(context)
+            val tempFile = File(file.path + ".tmp")
+            try {
+                val image = decode(context, uri)
+                tempFile.outputStream().use {
+                    if (!image.compress(Bitmap.CompressFormat.JPEG, 95, it)) {
+                        throw IOException("Wallpaper could not be encoded")
+                    }
+                }
+                if (!tempFile.renameTo(file)) throw IOException("Wallpaper could not be saved")
+                _wallpaper.value = create(image)
+                loaded = true
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("GlassWallpaper", "Wallpaper could not be set", e)
+                tempFile.delete()
+                false
+            }
+        }
+    }
+
+    suspend fun clear(context: Context) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            file(context).delete()
+            _wallpaper.value = null
+        }
+    }
+
+    private fun file(context: Context) = File(context.filesDir, FILE_NAME)
+
+    private fun create(image: Bitmap): GlassWallpaper {
+        val density = Resources.getSystem().displayMetrics.density
+        return GlassWallpaper(image, blurForScreen(image, GLASS_BLUR_DP * density))
+    }
+
+    private fun decode(context: Context, uri: Uri): Bitmap {
+        val resolver = context.contentResolver
+        if (isAtLeastApiLevel(28)) {
+            return ImageDecoder.decodeBitmap(
+                ImageDecoder.createSource(resolver, uri)
+            ) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val scale = coverScale(info.size.width, info.size.height)
+                if (scale < 1f) {
+                    decoder.setTargetSize(
+                        (info.size.width * scale).roundToInt().coerceAtLeast(1),
+                        (info.size.height * scale).roundToInt().coerceAtLeast(1),
+                    )
+                }
+            }
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0) throw IOException("Not a readable picture")
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = (1f / coverScale(bounds.outWidth, bounds.outHeight)).toInt()
+                .coerceAtLeast(1)
+        }
+        return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IOException("Not a readable picture")
+    }
+}
+
+private fun coverScale(width: Int, height: Int): Float {
+    val screen = Resources.getSystem().displayMetrics
+    return max(screen.widthPixels.toFloat() / width, screen.heightPixels.toFloat() / height)
+}
+
+/**
+ * Blurs [image] so that the blur has a standard deviation of [sigma] screen pixels once the image
+ * is scaled to cover the screen.
+ */
+internal fun blurForScreen(image: Bitmap, sigma: Float): Bitmap {
+    var small = image
+    var imageSigma = sigma / coverScale(image.width, image.height)
+    // Halving step by step averages all pixels. The blur hides the lower resolution.
+    while (imageSigma > 6f && small.width > 16 && small.height > 16) {
+        small = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
+        imageSigma /= 2f
+    }
+    val width = small.width
+    val height = small.height
+    val pixels = IntArray(width * height)
+    small.getPixels(pixels, 0, width, 0, 0, width, height)
+    // Three box blurs are a close approximation of a gaussian blur
+    val radius = ((imageSigma * 2f - 1f) / 2f).roundToInt().coerceAtLeast(1)
+    val buffer = IntArray(pixels.size)
+    repeat(3) {
+        boxBlur(pixels, buffer, height, width, 1, width, radius)
+        boxBlur(buffer, pixels, width, height, width, 1, radius)
+    }
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+}
+
+private fun boxBlur(
+    source: IntArray,
+    target: IntArray,
+    lines: Int,
+    length: Int,
+    step: Int,
+    lineStep: Int,
+    radius: Int,
+) {
+    val window = radius * 2 + 1
+    for (line in 0 until lines) {
+        val start = line * lineStep
+        var r = 0
+        var g = 0
+        var b = 0
+        for (i in -radius..radius) {
+            val c = source[start + i.coerceIn(0, length - 1) * step]
+            r += c shr 16 and 0xff
+            g += c shr 8 and 0xff
+            b += c and 0xff
+        }
+        for (i in 0 until length) {
+            target[start + i * step] = 0xff shl 24 or
+                    ((r + radius) / window shl 16) or
+                    ((g + radius) / window shl 8) or
+                    ((b + radius) / window)
+            val added = source[start + (i + radius + 1).coerceAtMost(length - 1) * step]
+            val removed = source[start + (i - radius).coerceAtLeast(0) * step]
+            r += (added shr 16 and 0xff) - (removed shr 16 and 0xff)
+            g += (added shr 8 and 0xff) - (removed shr 8 and 0xff)
+            b += (added and 0xff) - (removed and 0xff)
+        }
+    }
+}

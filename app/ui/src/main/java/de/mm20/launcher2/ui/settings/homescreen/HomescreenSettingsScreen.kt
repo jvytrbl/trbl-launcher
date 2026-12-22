@@ -1,5 +1,9 @@
 package de.mm20.launcher2.ui.settings.homescreen
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -84,6 +88,14 @@ fun HomescreenSettingsScreen() {
     val hideStatusBar by viewModel.hideStatusBar.collectAsStateWithLifecycle(null)
     val hideNavBar by viewModel.hideNavBar.collectAsStateWithLifecycle(null)
     val chargingAnimation by viewModel.chargingAnimation.collectAsStateWithLifecycle(null)
+
+    val glassWallpaper by viewModel.glassWallpaper.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.loadGlassWallpaper(context) }
+    val glassWallpaperPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) viewModel.setGlassWallpaper(context, uri)
+    }
 
     PreferenceScreen(title = stringResource(id = R.string.preference_screen_homescreen)) {
         item {
@@ -190,6 +202,22 @@ fun HomescreenSettingsScreen() {
                         viewModel.openWallpaperChooser(context as AppCompatActivity)
                     }
                 )
+                Preference(
+                    title = stringResource(R.string.preference_glass_wallpaper),
+                    summary = stringResource(R.string.preference_glass_wallpaper_summary),
+                    onClick = {
+                        glassWallpaperPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                )
+                AnimatedVisibility(glassWallpaper != null) {
+                    Preference(
+                        title = stringResource(R.string.preference_glass_wallpaper_remove),
+                        summary = stringResource(R.string.preference_glass_wallpaper_remove_summary),
+                        onClick = { viewModel.removeGlassWallpaper(context) }
+                    )
+                }
                 SwitchPreference(
                     title = stringResource(R.string.preference_dim_wallpaper),
                     summary = stringResource(R.string.preference_dim_wallpaper_summary),

@@ -19,6 +19,9 @@ val LocalBackStack = staticCompositionLocalOf< NavBackStack<NavKey>> { throw Ill
 
 val LocalCardStyle = compositionLocalOf { CardStyle() }
 
+/** Whether the wallpaper is currently darkened */
+val LocalDimWallpaper = compositionLocalOf { false }
+
 val LocalFavoritesEnabled = compositionLocalOf { true }
 
 val LocalShowAppDetails = compositionLocalOf { false }

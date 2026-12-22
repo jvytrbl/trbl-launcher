@@ -74,6 +74,7 @@ fun WidgetItem(
         modifier = modifier.zIndex(if (isDragged) 1f else 0f),
         elevation = elevation,
         backgroundOpacity = backgroundOpacity,
+        glass = widget is MusicWidget,
     ) {
         Column {
             AnimatedVisibility(editMode) {

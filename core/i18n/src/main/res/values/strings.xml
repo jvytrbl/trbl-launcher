@@ -548,6 +548,11 @@
     <string name="preference_blur_wallpaper_unsupported">Not supported on this device</string>
     <string name="preference_blur_wallpaper_radius">Blur radius</string>
     <string name="preference_wallpaper_summary">Choose a wallpaper</string>
+    <string name="preference_glass_wallpaper">Glass wallpaper</string>
+    <string name="preference_glass_wallpaper_summary">Choose a picture for the launcher to show behind glass cards. Pick your current wallpaper to keep the same look.</string>
+    <string name="preference_glass_wallpaper_error">This picture could not be used</string>
+    <string name="preference_glass_wallpaper_remove">Remove glass wallpaper</string>
+    <string name="preference_glass_wallpaper_remove_summary">Go back to the system wallpaper and solid cards</string>
     <string name="preference_category_badges">Badges</string>
     <string name="preference_notification_badges">Notification badges</string>
     <string name="preference_notification_badges_summary">Show a badge for applications with unread notifications</string>

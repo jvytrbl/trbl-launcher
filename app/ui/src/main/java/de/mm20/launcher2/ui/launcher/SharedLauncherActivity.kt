@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +47,9 @@ import de.mm20.launcher2.search.SavableSearchable
 import de.mm20.launcher2.ui.base.BaseActivity
 import de.mm20.launcher2.ui.base.ProvideCompositionLocals
 import de.mm20.launcher2.ui.component.NavBarEffects
+import de.mm20.launcher2.ui.glass.GlassWallpaperLayer
+import de.mm20.launcher2.ui.glass.GlassWallpaperStore
+import de.mm20.launcher2.ui.glass.LocalGlassWallpaper
 import de.mm20.launcher2.ui.ktx.animateTo
 import de.mm20.launcher2.ui.launcher.scaffold.Gesture
 import de.mm20.launcher2.ui.launcher.scaffold.LauncherScaffold
@@ -74,6 +78,7 @@ import de.mm20.launcher2.ui.launcher.transitions.EnterHomeTransition
 import de.mm20.launcher2.ui.launcher.transitions.EnterHomeTransitionManager
 import de.mm20.launcher2.ui.launcher.transitions.LocalEnterHomeTransitionManager
 import de.mm20.launcher2.ui.locals.LocalDarkTheme
+import de.mm20.launcher2.ui.locals.LocalDimWallpaper
 import de.mm20.launcher2.ui.locals.LocalPreferDarkContentOverWallpaper
 import de.mm20.launcher2.ui.locals.LocalSnackbarHostState
 import de.mm20.launcher2.ui.locals.LocalWallpaperColors
@@ -121,6 +126,12 @@ abstract class SharedLauncherActivity(
             val snackbarHostState = remember { SnackbarHostState() }
             val wallpaperColors by wallpaperColorsAsState()
             val dimBackground by viewModel.dimBackground.collectAsState()
+            val savedGlassWallpaper by GlassWallpaperStore.wallpaper.collectAsState()
+            val glassWallpaper =
+                savedGlassWallpaper.takeIf { mode == LauncherActivityMode.Launcher }
+            LaunchedEffect(Unit) {
+                GlassWallpaperStore.load(applicationContext)
+            }
             CompositionLocalProvider(
                 LocalEnterHomeTransitionManager provides enterHomeTransitionManager,
                 LocalWindowSize provides windowSize,
@@ -128,6 +139,7 @@ abstract class SharedLauncherActivity(
                 LocalWallpaperColors provides wallpaperColors,
                 LocalPreferDarkContentOverWallpaper provides (!dimBackground && wallpaperColors.supportsDarkText),
                 LocalBottomSheetManager provides bottomSheetManager,
+                LocalGlassWallpaper provides glassWallpaper,
             ) {
                 LauncherTheme {
                     ProvideCompositionLocals {
@@ -213,6 +225,13 @@ abstract class SharedLauncherActivity(
                                 }
                         }
 
+                        var wallpaperBlurProgress by remember { mutableFloatStateOf(0f) }
+                        val onWallpaperBlurChange =
+                            remember { { progress: Float -> wallpaperBlurProgress = progress } }
+
+                        CompositionLocalProvider(
+                            LocalDimWallpaper provides (dimBackground && darkTheme)
+                        ) {
                         OverlayHost(
                             modifier = Modifier
                                 .background(
@@ -222,6 +241,15 @@ abstract class SharedLauncherActivity(
                                 .fillMaxSize(),
                             contentAlignment = Alignment.BottomCenter
                         ) {
+                            if (glassWallpaper != null) {
+                                GlassWallpaperLayer(
+                                    wallpaper = glassWallpaper,
+                                    modifier = Modifier.fillMaxSize(),
+                                    blurRadius = if (wallpaperBlur) wallpaperBlurRadius.dp else 0.dp,
+                                    blurProgress = { wallpaperBlurProgress },
+                                    dim = dimBackground && darkTheme,
+                                )
+                            }
                             if (chargingAnimation == true) {
                                 NavBarEffects(modifier = Modifier.fillMaxSize())
                             }
@@ -421,7 +449,8 @@ abstract class SharedLauncherActivity(
                                         scaleY =
                                             0.5f + enterTransitionProgress.value * 0.005f
                                         alpha = enterTransitionProgress.value * 0.01f
-                                    }
+                                    },
+                                onWallpaperBlurChange = onWallpaperBlurChange,
                             )
 
                             SnackbarHost(
@@ -457,6 +486,7 @@ abstract class SharedLauncherActivity(
                                 }
                             }
                             LauncherBottomSheets()
+                        }
                         }
                     }
                 }

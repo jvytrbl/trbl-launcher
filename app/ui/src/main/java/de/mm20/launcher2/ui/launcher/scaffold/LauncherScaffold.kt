@@ -74,6 +74,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -120,6 +121,7 @@ import de.mm20.launcher2.ui.animation.FixedDurationScale
 import de.mm20.launcher2.ui.component.SearchBarLevel
 import de.mm20.launcher2.ui.ktx.toPixels
 import de.mm20.launcher2.ui.launcher.SharedLauncherActivity
+import de.mm20.launcher2.ui.glass.LocalGlassWallpaper
 import de.mm20.launcher2.ui.launcher.helper.WallpaperBlur
 import de.mm20.launcher2.ui.launcher.scaffold.animation.Offset3D
 import de.mm20.launcher2.ui.launcher.scaffold.animation.PushScaffoldAnimationController
@@ -128,6 +130,7 @@ import de.mm20.launcher2.ui.launcher.scaffold.animation.ScaffoldAnimationControl
 import de.mm20.launcher2.ui.launcher.scaffold.animation.ZoomInScaffoldAnimationController
 import de.mm20.launcher2.ui.launcher.scaffold.components.ScaffoldComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SearchComponent
+import de.mm20.launcher2.ui.launcher.scaffold.components.WidgetsComponent
 import de.mm20.launcher2.ui.launcher.search.SearchVM
 import de.mm20.launcher2.ui.launcher.search.filters.KeyboardFilterBar
 import de.mm20.launcher2.ui.launcher.searchbar.LauncherSearchBar
@@ -1014,6 +1017,7 @@ internal class LauncherScaffoldState(
 internal fun LauncherScaffold(
     modifier: Modifier,
     config: ScaffoldConfiguration,
+    onWallpaperBlurChange: (Float) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1193,7 +1197,17 @@ internal fun LauncherScaffold(
 
         if (config.wallpaperBlurRadius > 0.dp) {
             val maxRadius = config.wallpaperBlurRadius.toPixels()
-            WallpaperBlur { (maxRadius * state.currentProgress).toInt() }
+            val hasGlassWallpaper = LocalGlassWallpaper.current != null
+            WallpaperBlur {
+                if (hasGlassWallpaper) 0 else (maxRadius * state.currentProgress).toInt()
+            }
+        }
+
+        LaunchedEffect(state, onWallpaperBlurChange) {
+            snapshotFlow {
+                // Glass cards need a sharp wallpaper around them to stand out
+                if (state.currentComponent is WidgetsComponent) 0f else state.currentProgress
+            }.collect { onWallpaperBlurChange(it) }
         }
 
         if (!config.finishOnBack || state.currentProgress > 0) {
@@ -1609,12 +1623,18 @@ private fun SecondaryPage(
     val component = state.currentComponent
 
     if (component != null) {
+        val backgroundAlpha =
+            if (component is WidgetsComponent && LocalGlassWallpaper.current != null) {
+                MaterialTheme.transparency.background.coerceAtMost(0.2f)
+            } else {
+                MaterialTheme.transparency.background
+            }
 
         val mod = modifier
             .fillMaxSize()
             .secondaryPageAnimation(
                 state,
-                config.backgroundColor.copy(alpha = MaterialTheme.transparency.background),
+                config.backgroundColor.copy(alpha = backgroundAlpha),
             )
         val composable = composables[component]
 
