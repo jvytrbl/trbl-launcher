@@ -1074,6 +1074,7 @@
     <string name="music_widget_repeat_one">This song</string>
     <string name="music_widget_mode_on">On</string>
     <string name="music_widget_mode_off">Off</string>
+    <string name="music_widget_switch_output">Switch output</string>
     <string name="music_widget_playing_on">Playing on %1$s</string>
     <string name="music_widget_device_phone">This phone</string>
     <string name="music_widget_device_headphones">Headphones</string>

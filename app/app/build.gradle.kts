@@ -1,5 +1,6 @@
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -38,7 +39,19 @@ android {
         signingConfig = signingConfigs.getByName("debug")
     }
 
+    // The key is not part of the repository. Without it, release builds use the debug key.
+    val signingFile = rootProject.file(".signing/signing.properties")
+
     signingConfigs {
+        if (signingFile.exists()) {
+            val signing = Properties().apply { signingFile.inputStream().use { load(it) } }
+            create("release") {
+                storeFile = rootProject.file(".signing/${signing.getProperty("storeFile")}")
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+            }
+        }
         create("gh-actions") {
             storeFile = file("${System.getenv("RUNNER_TEMP")}/keystore/keystore.jks")
             storePassword = System.getenv("KEYSTORE_PASSWORD")
@@ -50,6 +63,7 @@ android {
     buildTypes {
         release {
             applicationIdSuffix = ".release"
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

@@ -80,6 +80,7 @@ fun MusicWidget(widget: MusicWidget) {
             repeatMode = repeatMode,
             onCycleRepeat = viewModel::cycleRepeat,
             playbackDevice = playbackDevice,
+            onDeviceClick = { viewModel.openOutputSwitcher(context as AppCompatActivity) },
             playerPackage = viewModel.currentPlayerPackage,
             onCoverClick = { viewModel.openPlayer(context) },
             onCoverLongClick = { viewModel.openPlayerSelector(context) },

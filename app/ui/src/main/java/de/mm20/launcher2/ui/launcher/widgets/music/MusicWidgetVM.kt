@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
 import de.mm20.launcher2.crashreporter.CrashReporter
 import de.mm20.launcher2.ktx.sendWithBackgroundPermission
 import de.mm20.launcher2.music.MusicService
@@ -16,6 +17,7 @@ import de.mm20.launcher2.permissions.PermissionGroup
 import de.mm20.launcher2.permissions.PermissionsManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -55,6 +57,12 @@ class MusicWidgetVM: ViewModel(), KoinComponent {
 
     fun togglePause() {
         musicService.togglePause()
+    }
+
+    fun openOutputSwitcher(activity: AppCompatActivity) {
+        activity.lifecycleScope.launch {
+            showOutputSwitcher(activity, currentPlayerPackage)
+        }
     }
 
     fun openPlayer(context: Context) {
