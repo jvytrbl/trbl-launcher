@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
@@ -622,18 +624,24 @@ internal fun HomePages(
                     homePage(reservedOnPage1)
                 }
             } else {
-                AppPage(
-                    page = page - 1,
-                    layout = layout,
-                    apps = apps,
-                    editMode = editMode,
-                    drag = drag,
-                    geometry = geometry,
-                    onOpenFolder = { openFolder = it },
-                    widgets = widgets,
-                    topPadding = insets.calculateTopPadding() + if (editMode) 56.dp else 16.dp,
-                    bottomPadding = reserved + if (hasMusic) MiniBarSpace else 0.dp,
-                )
+                // Icons wobble only where they can be seen
+                val seen by remember(physical) {
+                    derivedStateOf { abs(pager.currentPage + pager.currentPageOffsetFraction - physical) < 1f }
+                }
+                CompositionLocalProvider(LocalWobble provides (seen && !pickWidget)) {
+                    AppPage(
+                        page = page - 1,
+                        layout = layout,
+                        apps = apps,
+                        editMode = editMode,
+                        drag = drag,
+                        geometry = geometry,
+                        onOpenFolder = { openFolder = it },
+                        widgets = widgets,
+                        topPadding = insets.calculateTopPadding() + if (editMode) 56.dp else 16.dp,
+                        bottomPadding = reserved + if (hasMusic) MiniBarSpace else 0.dp,
+                    )
+                }
             }
         }
 
@@ -680,7 +688,9 @@ internal fun HomePages(
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.graphicsLayer { alpha = dockShown(current(), pager.currentPageOffsetFraction) }) {
-                Dock(layout, apps, editMode, drag, geometry, onOpenFolder = { openFolder = it })
+                CompositionLocalProvider(LocalWobble provides !pickWidget) {
+                    Dock(layout, apps, editMode, drag, geometry, onOpenFolder = { openFolder = it })
+                }
             }
         }
 
@@ -1147,10 +1157,13 @@ private fun Cell(
     }
 }
 
+/** Whether icons wobble while rearranging: not on pages that are not shown, or behind a sheet */
+private val LocalWobble = compositionLocalOf { true }
+
 /** A slight wobble while rearranging, so it is clear that apps can be moved */
 @Composable
 private fun Modifier.wobble(on: Boolean, seed: Int): Modifier {
-    if (!on) return this
+    if (!on || !LocalWobble.current) return this
     val transition = rememberInfiniteTransition(label = "wobble")
     val angle by transition.animateFloat(
         initialValue = -1.4f, targetValue = 1.4f,

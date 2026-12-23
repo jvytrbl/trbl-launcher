@@ -1,7 +1,8 @@
 package de.mm20.launcher2.ui.launcher.sheets
 
+import kotlinx.coroutines.flow.flowOn
 import de.mm20.launcher2.services.widgets.WidgetsService
-import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ class WidgetPickerSheetVM(
     private val widgetsService: WidgetsService,
     private val packageManager: PackageManager,
     private val stringNormalizer: StringNormalizer,
+    private val context: Context,
 ) : ViewModel() {
 
     val searchQuery = MutableStateFlow("")
@@ -58,9 +60,9 @@ class WidgetPickerSheetVM(
         }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(100))
 
     private val allAppWidgets = flow {
-        val widgets = widgetsService.getAppWidgetProviders()
-        emit(widgets)
-    }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(100))
+        // Names are read once: sorting would otherwise ask the apps for them thousands of times
+        emit(widgetsService.getAppWidgetProviders().map { it.toEntry(context) })
+    }.flowOn(Dispatchers.IO).shareIn(viewModelScope, SharingStarted.WhileSubscribed(100), 1)
 
     private val filteredAppWidgets = allAppWidgets
         .combine(searchQuery) { widgets, query ->
@@ -68,11 +70,11 @@ class WidgetPickerSheetVM(
             withContext(Dispatchers.IO) {
                 val normalizedQuery = stringNormalizer.normalize(query)
                 widgets.filter {
-                    val widgetNormalizedLabel = stringNormalizer.normalize(it.loadLabel(packageManager))
+                    val widgetNormalizedLabel = stringNormalizer.normalize(it.label)
                     if (widgetNormalizedLabel.contains(normalizedQuery)) {
                         return@filter true
                     }
-                    val pkg = it.provider.packageName
+                    val pkg = it.info.provider.packageName
                     val appInfo = try {
                         packageManager.getApplicationInfo(pkg, 0)
                     } catch (e: PackageManager.NameNotFoundException) {
@@ -96,16 +98,12 @@ class WidgetPickerSheetVM(
         it.size < 10
     }
 
-    val appWidgetGroups = filteredAppWidgets.map { widgets ->
+    internal val appWidgetGroups = filteredAppWidgets.map { widgets ->
         val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
         withContext(Dispatchers.Default) {
             widgets
-                .sortedWith { el1, el2 ->
-                    collator.compare(el1.loadLabel(packageManager), el2.loadLabel(packageManager))
-                }
-                .groupBy {
-                    it.provider.packageName
-                }
+                .sortedWith { el1, el2 -> collator.compare(el1.label, el2.label) }
+                .groupBy { it.info.provider.packageName }
                 .map {
                     val pkg = it.key
                     val appInfo = try {
@@ -123,6 +121,8 @@ class WidgetPickerSheetVM(
 
     val expandedGroup = mutableStateOf<String?>(null)
 
+    override fun onCleared() = WidgetPictures.clear()
+
     fun toggleGroup(group: String) {
         expandedGroup.value = if (expandedGroup.value == group) null else group
     }
@@ -134,17 +134,17 @@ class WidgetPickerSheetVM(
     companion object : KoinComponent {
         val Factory = viewModelFactory {
             initializer {
-                WidgetPickerSheetVM(get(), get(), get())
+                WidgetPickerSheetVM(get(), get(), get(), get())
             }
         }
     }
 
 }
 
-data class AppWidgetGroup(
+internal data class AppWidgetGroup(
     val appName: String,
     val packageName: String,
-    val widgets: List<AppWidgetProviderInfo>
+    val widgets: List<WidgetEntry>
 )
 
 data class BuiltInWidgetInfo(

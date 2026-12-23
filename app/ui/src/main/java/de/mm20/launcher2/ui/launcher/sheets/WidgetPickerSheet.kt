@@ -1,5 +1,11 @@
 package de.mm20.launcher2.ui.launcher.sheets
 
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
 import android.app.Activity
 import android.app.ActivityOptions
 import android.appwidget.AppWidgetHost
@@ -7,7 +13,6 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -58,9 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.DismissableBottomSheet
 import de.mm20.launcher2.ui.ktx.animateShapeAsState
@@ -304,6 +306,12 @@ fun WidgetPickerSheet(
 
         val query by viewModel.searchQuery.collectAsStateWithLifecycle("")
 
+        // Pictures take memory and are only of use here
+        DisposableEffect(Unit) { onDispose { WidgetPictures.clear() } }
+        val previewWidth = LocalWindowInfo.current.containerSize.width
+        val previewHeight = with(density) { 200.dp.roundToPx() }
+        val iconPixels = with(density) { 24.dp.roundToPx() }
+
         val builtIn by viewModel.builtInWidgets.collectAsStateWithLifecycle(emptyList())
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -425,12 +433,8 @@ fun WidgetPickerSheet(
                     val shape by animateShapeAsState(
                         if (expanded && group.widgets.isNotEmpty()) topShape else singleShape
                     )
-                    val icon = remember(group.packageName) {
-                        try {
-                            context.packageManager.getApplicationIcon(group.packageName)
-                        } catch (e: PackageManager.NameNotFoundException) {
-                            null
-                        }
+                    val icon by rememberWidgetPicture(group.packageName, iconPixels, iconPixels) {
+                        context.packageManager.getApplicationIcon(group.packageName)
                     }
                     Row(
                         modifier = Modifier
@@ -445,13 +449,7 @@ fun WidgetPickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context).data(icon).crossfade(false).build(),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(24.dp),
-
-                        )
+                        WidgetPicture(icon, Modifier.size(24.dp))
                         Text(
                             modifier = Modifier.weight(1f),
                             text = group.appName,
@@ -473,15 +471,11 @@ fun WidgetPickerSheet(
                 if (expanded) {
                     itemsIndexed(
                         group.widgets,
-                        key = { _, it -> it }
+                        key = { _, it -> it.key }
                     ) { i, it ->
                         val shape = if (i == group.widgets.lastIndex) bottomShape else middleShape
-                        val previewImage = remember(it.provider) {
-                            it.loadPreviewImage(context, (160f * density.density).roundToInt())
-                        }
-                        val icon = remember(it.provider) {
-                            it.loadIcon(context, (160f * density.density).roundToInt())
-                        }
+                        val info = it.info
+                        val loadDensity = (160f * density.density).roundToInt()
                         Column(
                             modifier = Modifier
                                 .animateItem()
@@ -489,17 +483,21 @@ fun WidgetPickerSheet(
                                 .clip(shape)
                                 .background(MaterialTheme.colorScheme.surfaceBright)
                                 .clickable {
-                                    bindAppWidgetStarter.launch(it)
+                                    bindAppWidgetStarter.launch(info)
                                 }
                         ) {
-                            if (previewImage != null) {
-                                AsyncImage(
-                                    modifier = Modifier
+                            // Its place is kept while it loads, so that the list does not jump
+                            if (info.previewImage != 0) {
+                                val preview by rememberWidgetPicture("preview:${it.key}", previewWidth, previewHeight) {
+                                    info.loadPreviewImage(context, loadDensity)
+                                }
+                                WidgetPicture(
+                                    preview,
+                                    Modifier
                                         .fillMaxWidth()
-                                        .height(it.minHeight.dp.coerceIn(60.dp, 200.dp))
+                                        .height(info.minHeight.dp.coerceIn(60.dp, 200.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                         .padding(16.dp),
-                                    model = previewImage, contentDescription = null
                                 )
                             }
 
@@ -507,33 +505,28 @@ fun WidgetPickerSheet(
                                 modifier = Modifier.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                AsyncImage(
-                                    model = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .padding(end = 16.dp)
-                                        .size(24.dp)
-                                )
+                                val icon by rememberWidgetPicture("icon:${it.key}", iconPixels, iconPixels) {
+                                    info.loadIcon(context, loadDensity)
+                                }
+                                WidgetPicture(icon, Modifier.padding(end = 16.dp).size(24.dp))
                                 Column(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
-                                        text = it.loadLabel(context.packageManager),
+                                        text = it.label,
                                         style = MaterialTheme.typography.titleSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    if (isAtLeastApiLevel(31)) {
-                                        val description = it.loadDescription(context)
-                                        if (!description.isNullOrBlank()) {
-                                            Text(description.toString(),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                    if (it.description != null) {
+                                        Text(
+                                            it.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
-                                if (it.profile != Process.myUserHandle()) {
+                                if (info.profile != Process.myUserHandle()) {
                                     Icon(
                                         modifier = Modifier
                                             .padding(start = 16.dp)
@@ -553,4 +546,10 @@ fun WidgetPickerSheet(
             }
         }
     }
+}
+
+@Composable
+private fun WidgetPicture(picture: ImageBitmap?, modifier: Modifier) {
+    if (picture == null) Box(modifier)
+    else Image(picture, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier)
 }
