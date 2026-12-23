@@ -8,11 +8,14 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.compositionLocalOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -20,51 +23,111 @@ import kotlin.math.roundToInt
 /** Whether a widget stands alone on the wallpaper, so that smoke glass goes behind its card */
 internal val LocalWidgetOnWallpaper = compositionLocalOf { false }
 
-/** The card of a widget: where it is, in the widget's pixels, and how bright its colour is, 0 to 1 */
-internal data class SmokeCard(val bounds: Rect, val brightness: Float)
+/** A picture on a card, in the widget's pixels, with the radius of its corners */
+internal data class SmokePicture(val bounds: Rect, val radius: Float)
+
+/** The card of a widget: where it is, in the widget's pixels, its colour, and the pictures on it */
+internal data class SmokeCard(val bounds: Rect, val color: Int, val pictures: List<SmokePicture> = emptyList()) {
+    /** Dark and grey, as most widgets are in dark mode */
+    val isDark get() = isDarkCard(color)
+}
+
+private const val MaxPictures = 8
 
 /**
- * Turns a widget with a dark card into smoke glass, whatever way its app sets the colours: the
- * card becomes see-through, panels on it a light veil, text and buttons white. Lively colours,
- * such as those of calendar events or team crests, stay as they are.
+ * Turns a widget's card into smoke glass, whatever way its app sets the colours: the card becomes
+ * see-through, panels on it a light veil, text and buttons white. On light and colourful cards,
+ * that goes by how different something is from the card. Lively colours, such as those of calendar
+ * events or team crests, stay as they are, and so do the pictures.
  */
 private const val SmokeShader = """
 uniform shader content;
-uniform float card;
+uniform float3 card;
+uniform float dark;
+uniform float4 area;
+uniform float corner;
+uniform float4 pictures[8];
+uniform float radii[8];
+
+float inside(float2 p, float4 r, float radius) {
+    float2 q = abs(p - (r.xy + r.zw) * 0.5) - (r.zw - r.xy) * 0.5 + radius;
+    return clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius), 0.0, 1.0);
+}
 
 half4 main(float2 p) {
     half4 c = content.eval(p);
     if (c.a < 0.004) return c;
-    half3 rgb = c.rgb / c.a;
-    half high = max(rgb.r, max(rgb.g, rgb.b));
-    half low = min(rgb.r, min(rgb.g, rgb.b));
-    half lively = smoothstep(0.2, 0.32, high - low);
-    half light = dot(rgb, half3(0.3, 0.59, 0.11));
-    half v = clamp((light - card) / (0.9 - card), 0.0, 1.0);
+    float3 rgb = c.rgb / c.a;
+    float3 weights = float3(0.3, 0.59, 0.11);
+    float light = dot(rgb, weights);
+    float base = dot(card, weights);
+    float v;
+    float3 tone = rgb;
+    if (dark > 0.5) {
+        v = clamp((light - base) / (0.9 - base), 0.0, 1.0);
+    } else {
+        v = light > base ? (light - base) / max(1.0 - base, 0.3) : (base - light) / max(base, 0.3);
+        v = clamp(v, 0.0, 1.0);
+        // Without the card's own colour, which shines through soft edges
+        tone = rgb - (card - base) * (1.0 - v);
+    }
+    float high = max(tone.r, max(tone.g, tone.b));
+    float low = min(tone.r, min(tone.g, tone.b));
+    float lively = smoothstep(0.2, 0.32, high - low);
     // Halfway tones a little lighter, so that lines and small text stay readable
     v = pow(v, 0.8);
-    half4 smoke = half4(half3(v), v + (1.0 - v) * 0.3);
-    return mix(smoke, half4(rgb, 1.0), lively) * c.a;
+    float4 smoke = float4(float3(v), v + (1.0 - v) * 0.3);
+    float keep = lively;
+    for (int i = 0; i < 8; i++) {
+        if (radii[i] >= 0.0) keep = max(keep, inside(p, pictures[i], radii[i]));
+    }
+    float4 result = mix(smoke, float4(rgb, 1.0), keep) * c.a;
+    // Square cards get the round corners of the glass
+    if (p.x >= area.x && p.y >= area.y && p.x <= area.z && p.y <= area.w) result *= inside(p, area, corner);
+    return half4(result);
 }
 """
 
+/** @param corner radius of the glass behind the card */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal fun smokeEffect(card: SmokeCard): RenderEffect = RenderEffect.createRuntimeShaderEffect(
-    RuntimeShader(SmokeShader).apply { setFloatUniform("card", card.brightness) }, "content",
+internal fun smokeEffect(card: SmokeCard, corner: Float): RenderEffect = RenderEffect.createRuntimeShaderEffect(
+    RuntimeShader(SmokeShader).apply {
+        setFloatUniform("card", Color.red(card.color) / 255f, Color.green(card.color) / 255f, Color.blue(card.color) / 255f)
+        setFloatUniform("dark", if (card.isDark) 1f else 0f)
+        val area = card.bounds
+        setFloatUniform("area", area.left.toFloat(), area.top.toFloat(), area.right.toFloat(), area.bottom.toFloat())
+        setFloatUniform("corner", corner)
+        val pictures = FloatArray(MaxPictures * 4)
+        val radii = FloatArray(MaxPictures) { -1f }
+        card.pictures.take(MaxPictures).forEachIndexed { i, it ->
+            pictures[i * 4] = it.bounds.left.toFloat()
+            pictures[i * 4 + 1] = it.bounds.top.toFloat()
+            pictures[i * 4 + 2] = it.bounds.right.toFloat()
+            pictures[i * 4 + 3] = it.bounds.bottom.toFloat()
+            radii[i] = it.radius
+        }
+        setFloatUniform("pictures", pictures)
+        setFloatUniform("radii", radii)
+    }, "content",
 )
 
 /** Draws [view] small and looks for its card, or null if it has none, like photos and plain text */
 internal suspend fun findSmokeCard(view: View): SmokeCard? {
     if (view.width < 24 || view.height < 24) return null
-    val scale = (200f / min(view.width, view.height)).coerceAtMost(1f)
+    val scale = (300f / min(view.width, view.height)).coerceAtMost(1f)
     val width = (view.width * scale).roundToInt()
     val height = (view.height * scale).roundToInt()
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     return try {
         view.draw(Canvas(bitmap).apply { scale(scale, scale) })
+        val images = mutableListOf<Rect>()
+        collectImages(view, view, images)
+        images.forEach {
+            it.set((it.left * scale).toInt(), (it.top * scale).toInt(), (it.right * scale).roundToInt(), (it.bottom * scale).roundToInt())
+        }
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        val card = withContext(Dispatchers.Default) { findSmokeCard(pixels, width, height) } ?: return null
+        val card = withContext(Dispatchers.Default) { findSmokeCard(pixels, width, height, images) } ?: return null
         // To the edge if it is that close
         fun edge(value: Int, size: Int, full: Int) = when {
             value <= size * 0.02f -> 0
@@ -75,7 +138,14 @@ internal suspend fun findSmokeCard(view: View): SmokeCard? {
             bounds = Rect(
                 edge(card.bounds.left, width, view.width), edge(card.bounds.top, height, view.height),
                 edge(card.bounds.right, width, view.width), edge(card.bounds.bottom, height, view.height),
-            )
+            ),
+            pictures = card.pictures.map {
+                val b = it.bounds
+                SmokePicture(
+                    Rect((b.left / scale).roundToInt(), (b.top / scale).roundToInt(), (b.right / scale).roundToInt(), (b.bottom / scale).roundToInt()),
+                    it.radius / scale,
+                )
+            },
         )
     } catch (e: CancellationException) {
         throw e
@@ -87,11 +157,42 @@ internal suspend fun findSmokeCard(view: View): SmokeCard? {
     }
 }
 
+private fun collectImages(root: View, view: View, into: MutableList<Rect>) {
+    if (view.visibility != View.VISIBLE) return
+    if (view is ImageView && view.drawable != null && view.width > 0 && view.height > 0) {
+        val area = Rect(view.paddingLeft, view.paddingTop, view.width - view.paddingRight, view.height - view.paddingBottom)
+        if (view !== root) (root as ViewGroup).offsetDescendantRectToMyCoords(view, area)
+        if (area.intersect(0, 0, root.width, root.height)) into += area
+    }
+    if (view is ViewGroup) for (i in 0 until view.childCount) collectImages(root, view.getChildAt(i), into)
+}
+
+private fun brightness(c: Int) = (0.3f * Color.red(c) + 0.59f * Color.green(c) + 0.11f * Color.blue(c)) / 255f
+
+private fun liveliness(c: Int) = (max(Color.red(c), max(Color.green(c), Color.blue(c))) -
+        min(Color.red(c), min(Color.green(c), Color.blue(c)))) / 255f
+
+/** Of a colour on a card, without the card's own colour that shines through soft edges */
+private fun ownLiveliness(c: Int, card: Int): Float {
+    val base = brightness(card)
+    val light = brightness(c)
+    val covered = (if (light > base) (light - base) / max(1f - base, 0.3f) else (base - light) / max(base, 0.3f)).coerceIn(0f, 1f)
+    fun own(value: Int, of: Int) = value / 255f - (of / 255f - base) * (1f - covered)
+    val r = own(Color.red(c), Color.red(card))
+    val g = own(Color.green(c), Color.green(card))
+    val b = own(Color.blue(c), Color.blue(card))
+    return max(r, max(g, b)) - min(r, min(g, b))
+}
+
+private fun isDarkCard(c: Int) = brightness(c) <= 0.36f && liveliness(c) <= 0.2f
+
 /**
- * A card is a large area in one or a few plain colours, dark and not lively. The darkest of them
- * is the card itself, the others are panels on it.
+ * A card is a large area in one or a few plain colours. If it is dark, the darkest of them is the
+ * card itself, else the most common one. The others are panels on it.
+ *
+ * @param images where the widget shows images, to find those that are pictures and not symbols
  */
-internal fun findSmokeCard(pixels: IntArray, width: Int, height: Int): SmokeCard? {
+internal fun findSmokeCard(pixels: IntArray, width: Int, height: Int, images: List<Rect> = emptyList()): SmokeCard? {
     val rows = IntArray(height)
     val columns = IntArray(width)
     val colors = HashMap<Int, IntArray>()
@@ -106,17 +207,62 @@ internal fun findSmokeCard(pixels: IntArray, width: Int, height: Int): SmokeCard
     if (solid < pixels.size * 0.3f) return null
     val plain = colors.filterValues { it[0] > solid * 0.05f }
     if (plain.values.sumOf { it[0] } < solid * 0.5f) return null
-    val large = plain.filterValues { it[0] > solid * 0.1f }.keys
-    fun brightness(c: Int) = (0.3f * Color.red(c) + 0.59f * Color.green(c) + 0.11f * Color.blue(c)) / 255f
-    fun liveliness(c: Int) = (max(Color.red(c), max(Color.green(c), Color.blue(c))) -
-            min(Color.red(c), min(Color.green(c), Color.blue(c)))) / 255f
-    val card = large.minByOrNull { brightness(it) } ?: return null
-    if (brightness(card) > 0.36f || liveliness(card) > 0.2f) return null
-    return SmokeCard(
-        Rect(
-            columns.indexOfFirst { it > height / 4 }, rows.indexOfFirst { it > width / 4 },
-            columns.indexOfLast { it > height / 4 } + 1, rows.indexOfLast { it > width / 4 } + 1,
-        ).takeIf { it.left >= 0 && it.top >= 0 && it.width() > 0 && it.height() > 0 } ?: return null,
-        brightness(card),
-    )
+    val large = plain.filterValues { it[0] > solid * 0.1f }
+    val main = large.maxByOrNull { it.value[0] }?.key ?: return null
+    val card = if (isDarkCard(main)) large.keys.minBy { brightness(it) }.takeIf { isDarkCard(it) } ?: main else main
+    val bounds = Rect(
+        columns.indexOfFirst { it > height / 4 }, rows.indexOfFirst { it > width / 4 },
+        columns.indexOfLast { it > height / 4 } + 1, rows.indexOfLast { it > width / 4 } + 1,
+    ).takeIf { it.left >= 0 && it.top >= 0 && it.width() > 0 && it.height() > 0 } ?: return null
+    val pictures = images
+        .filter { it.width().toLong() * it.height() < bounds.width().toLong() * bounds.height() * 0.6f }
+        .mapNotNull { findPicture(pixels, width, height, it, plain.keys, card) }
+        .distinct()
+        .take(MaxPictures)
+    return SmokeCard(bounds, card or (0xff shl 24), pictures)
+}
+
+/** Null if there is only a symbol in [image], which gets the colour of the text */
+private fun findPicture(pixels: IntArray, width: Int, height: Int, image: Rect, plain: Set<Int>, card: Int): SmokePicture? {
+    val area = Rect(image)
+    if (!area.intersect(0, 0, width, height)) return null
+    fun isPlain(x: Int, y: Int): Boolean {
+        val c = pixels[y * width + x]
+        return Color.alpha(c) < 200 || plain.any {
+            abs(Color.red(c) - Color.red(it)) < 5 && abs(Color.green(c) - Color.green(it)) < 5 && abs(Color.blue(c) - Color.blue(it)) < 5
+        }
+    }
+    // Without empty space around it
+    while (area.height() > 0 && (area.left until area.right).all { isPlain(it, area.top) }) area.top++
+    while (area.height() > 0 && (area.left until area.right).all { isPlain(it, area.bottom - 1) }) area.bottom--
+    while (area.width() > 0 && (area.top until area.bottom).all { isPlain(area.left, it) }) area.left++
+    while (area.width() > 0 && (area.top until area.bottom).all { isPlain(area.right - 1, it) }) area.right--
+    if (area.width() < 12 || area.height() < 12) return null
+    var other = 0
+    var lively = 0
+    val shades = HashMap<Int, Int>()
+    val exact = HashMap<Int, Int>()
+    for (y in area.top until area.bottom) for (x in area.left until area.right) {
+        if (isPlain(x, y)) continue
+        other++
+        val c = pixels[y * width + x]
+        if (ownLiveliness(c, card) > 0.35f) lively++
+        shades.merge(c and 0xf0f0f0, 1, Int::plus)
+        exact.merge(c and 0xfefefe, 1, Int::plus)
+    }
+    val size = area.width() * area.height()
+    if (other < size * 0.6f) return null
+    // Symbols are mostly of exactly one colour, with soft edges
+    val symbol = exact.values.max() > other * 0.4f || shades.count { it.value > size * 0.015f } < 6
+    if (lively < size * 0.25f && symbol) return null
+    // Along the diagonal, a round corner of radius r starts after 0.293 r
+    val half = min(area.width(), area.height()) / 2
+    val empty = listOf(
+        { i: Int -> isPlain(area.left + i, area.top + i) },
+        { i: Int -> isPlain(area.right - 1 - i, area.top + i) },
+        { i: Int -> isPlain(area.left + i, area.bottom - 1 - i) },
+        { i: Int -> isPlain(area.right - 1 - i, area.bottom - 1 - i) },
+    ).map { corner -> (0 until half).firstOrNull { !corner(it) } ?: 0 }.sorted()[2]
+    val radius = if (empty == 0) 0f else ((empty + 0.5f) / 0.293f).coerceAtMost(half.toFloat())
+    return SmokePicture(area, radius)
 }

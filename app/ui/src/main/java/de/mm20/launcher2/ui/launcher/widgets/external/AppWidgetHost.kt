@@ -1,6 +1,9 @@
 package de.mm20.launcher2.ui.launcher.widgets.external
 
+import de.mm20.launcher2.ui.base.WidgetHostView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flowOf
 import de.mm20.launcher2.ui.launcher.homepages.glassModifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
@@ -75,27 +78,34 @@ fun AppWidgetHost(
                     card = null
                     return@LaunchedEffect
                 }
-                // Widgets draw a moment later. One that is known already is only checked once.
-                for (wait in if (knownCards[widgetId] != null) listOf(3000L) else listOf(400L, 2500L)) {
-                    delay(wait)
-                    card = findSmokeCard(view)
-                    knownCards[widgetId] = card
+                // Again after each update: some take the colour of the album cover, for example.
+                // Widgets draw a moment later, and lists and pictures may take longer.
+                var first = knownCards[widgetId] == null
+                ((view as? WidgetHostView)?.updates ?: flowOf(0)).collectLatest {
+                    for (wait in listOf(if (first) 400L else 80L, 2000L)) {
+                        delay(wait)
+                        card = findSmokeCard(view)
+                        knownCards[widgetId] = card
+                    }
+                    first = false
                 }
             }
-            LaunchedEffect(hostView, card, showSmoke) {
+            val density = LocalDensity.current
+            val corners = with(density) {
+                if (!isAtLeastApiLevel(31)) 26.dp
+                else LocalContext.current.resources
+                    .getDimension(android.R.dimen.system_app_widget_background_radius)
+                    .coerceIn(12.dp.toPx(), 32.dp.toPx()).toDp()
+            }
+            LaunchedEffect(hostView, card, showSmoke, corners) {
                 val found = card
                 if (isAtLeastApiLevel(33)) {
-                    hostView?.setRenderEffect(if (showSmoke && found != null) smokeEffect(found) else null)
+                    val corner = with(density) { corners.toPx() }
+                    hostView?.setRenderEffect(if (showSmoke && found != null) smokeEffect(found, corner) else null)
                 }
             }
             val bounds = card?.bounds
             if (showSmoke && bounds != null) {
-                val density = LocalDensity.current
-                val corners = with(density) {
-                    LocalContext.current.resources
-                        .getDimension(android.R.dimen.system_app_widget_background_radius)
-                        .coerceIn(12.dp.toPx(), 32.dp.toPx()).toDp()
-                }
                 Box(
                     Modifier
                         .offset { IntOffset(bounds.left, bounds.top) }

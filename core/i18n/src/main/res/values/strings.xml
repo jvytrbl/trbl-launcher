@@ -1145,7 +1145,7 @@
     <string name="preference_smoke_icons">Smoke mono icons</string>
     <string name="preference_smoke_icons_summary">White symbols on dark smoky circles on the home pages, dock and folders. Off: the apps\' own colours</string>
     <string name="preference_smoke_widgets">Smoke glass widgets</string>
-    <string name="preference_smoke_widgets_summary">Other apps\' widgets get smoky colours on blurred glass, if they follow the colours of the system</string>
+    <string name="preference_smoke_widgets_summary">Other apps\' widgets get smoky colours on blurred glass. Pictures keep their colours.</string>
     <string name="home_music_play">Play</string>
     <string name="home_music_pause">Pause</string>
     <string name="home_music_next">Next song</string>
