@@ -417,7 +417,7 @@ private fun LyricsCard(
 }
 
 @Composable
-private fun LyricsMessage(state: LyricsState) {
+internal fun LyricsMessage(state: LyricsState) {
     Text(
         text = stringResource(
             when (state) {
@@ -849,7 +849,7 @@ private fun Modifier.glassPanel(shape: Shape): Modifier =
             shape = shape,
         )
 
-private fun Modifier.fadeEdges(top: Dp, bottom: Dp) = fadeEdges({ 0.dp }, { 0.dp }, top, bottom)
+internal fun Modifier.fadeEdges(top: Dp, bottom: Dp) = fadeEdges({ 0.dp }, { 0.dp }, top, bottom)
 
 private fun Modifier.fadeEdges(top: () -> Dp, bottom: () -> Dp, softness: Dp) =
     fadeEdges(top, bottom, softness, softness)

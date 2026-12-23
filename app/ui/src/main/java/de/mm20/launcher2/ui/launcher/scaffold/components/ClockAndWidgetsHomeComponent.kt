@@ -61,11 +61,11 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
 
     // The app pages do not scroll up or down, so swipes there always reach the gestures
     override val isAtTop: State<Boolean?> = derivedStateOf {
-        currentPage > 0 || !scrollState.canScrollBackward
+        currentPage != 0 || !scrollState.canScrollBackward
     }
 
     override val isAtBottom: State<Boolean?> = derivedStateOf {
-        currentPage > 0 || !scrollState.canScrollForward || scrollState.value == 0
+        currentPage != 0 || !scrollState.canScrollForward || scrollState.value == 0
     }
 
     override val drawBackground: Boolean = false

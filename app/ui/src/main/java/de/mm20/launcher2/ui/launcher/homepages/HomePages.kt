@@ -136,6 +136,11 @@ import de.mm20.launcher2.widgets.CalendarWidget
 import de.mm20.launcher2.widgets.Widget
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import kotlin.math.abs
+import de.mm20.launcher2.ui.launcher.player.LyricsHomePage
+import androidx.compose.runtime.withFrameNanos
 
 private val DockHeight = 84.dp
 private val DotsHeight = 30.dp
@@ -236,7 +241,23 @@ internal fun HomePages(
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val layout = storedLayout ?: HomeLayout()
 
-    val pager = rememberPagerState { 1 + layout.pages.size }
+    // While music plays or is paused, the lyrics page comes before page 1. Pages are counted
+    // from page 1 (0) on, so the lyrics page is -1 and the pager's own numbers are one higher.
+    val hasMusic = rememberHasMusic()
+    val lead = if (hasMusic) 1 else 0
+    val currentLead by rememberUpdatedState(lead)
+    val pager = rememberPagerState { lead + 1 + layout.pages.size }
+    fun current() = pager.currentPage - currentLead
+    // When the lyrics page comes or goes, the page shown stays the same
+    var appliedLead by remember { mutableIntStateOf(0) }
+    LaunchedEffect(lead) {
+        val delta = lead - appliedLead
+        if (delta == 0) return@LaunchedEffect
+        // The pager knows of the new page from the next frame on
+        withFrameNanos { }
+        pager.scrollToPage((pager.currentPage + delta).coerceAtLeast(0))
+        appliedLead = lead
+    }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -244,7 +265,6 @@ internal fun HomePages(
 
     var editMode by remember { mutableStateOf(false) }
     var pickWidget by remember { mutableStateOf(false) }
-    val hasMusic = rememberHasMusic()
     val widgets by viewModel.widgets.collectAsStateWithLifecycle()
     viewModel.appWidgetHost = LocalAppWidgetHost.current
     var openFolder by remember { mutableStateOf<HomeSlot?>(null) }
@@ -257,13 +277,14 @@ internal fun HomePages(
     val currentOnEditModeChange by rememberUpdatedState(onEditModeChange)
     val currentOnDragFromAppList by rememberUpdatedState(onDragFromAppList)
 
-    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect(onPageChange) }
+    LaunchedEffect(pager) { snapshotFlow { current() }.collect(onPageChange) }
     LaunchedEffect(pager) {
         snapshotFlow {
             when {
                 openFolder != null -> "Home: folder"
                 editMode -> "Home: rearranging"
-                pager.currentPage == 0 -> "Home: page 1"
+                current() < 0 -> "Home: lyrics"
+                current() == 0 -> "Home: page 1"
                 else -> "Home: app pages"
             }
         }.collect { PerformanceMonitor.homeScene = it }
@@ -303,7 +324,7 @@ internal fun HomePages(
         if (!drag.isActive) return
         drag.position = position
         drag.hoverAction = actionAt(geometry, position)
-        val page = pager.currentPage - 1
+        val page = current() - 1
         val widget = drag.widget
         if (widget != null) {
             // The cell under the widget's top left corner
@@ -326,7 +347,7 @@ internal fun HomePages(
         val edge = with(density) { EdgeWidth.toPx() }
         val atRight = position.x > rootWidth - edge
         val atLeft = position.x < edge
-        drag.edgeSide = if (atRight) 1 else if (atLeft && pager.currentPage > 1) -1 else 0
+        drag.edgeSide = if (atRight) 1 else if (atLeft && current() > 1) -1 else 0
         if (!(atRight || atLeft) || pager.isScrollInProgress) {
             drag.edgeSince = 0L
             return
@@ -360,8 +381,8 @@ internal fun HomePages(
             drag.clear()
             when {
                 action == DropAction.Remove -> viewModel.removeWidget(widget.id)
-                target != null && pager.currentPage > 0 ->
-                    viewModel.moveWidget(widget.id, pager.currentPage - 1, target.first, target.second)
+                target != null && current() > 0 ->
+                    viewModel.moveWidget(widget.id, current() - 1, target.first, target.second)
             }
             return
         }
@@ -394,7 +415,7 @@ internal fun HomePages(
             if (drag.item != null) return@collect
             openFolder = null
             setEditMode(false)
-            pager.animateScrollToPage(0)
+            pager.animateScrollToPage(currentLead)
         }
     }
 
@@ -405,7 +426,7 @@ internal fun HomePages(
                 is HomeDragBus.Event.Start -> {
                     if (currentApps[event.key] == null) return@collect
                     currentOnDragFromAppList()
-                    if (pager.currentPage == 0) scope.launch { pager.animateScrollToPage(1) }
+                    if (current() <= 0) scope.launch { pager.animateScrollToPage(currentLead + 1) }
                     val position = geometry.fromWindow(event.position) ?: return@collect
                     startDrag(HomeItem.App(event.key), DragSource.AppList(event.key), position)
                 }
@@ -445,10 +466,10 @@ internal fun HomePages(
                     val folderKey = if (folder != null) {
                         geometry.folderApps.entries.firstOrNull { it.value.contains(start) }?.key
                     } else null
-                    val slot = if (folder == null) slotAt(geometry, start, pager.currentPage - 1) else null
-                    val widgetHit = if (folder == null && pager.currentPage > 0) {
+                    val slot = if (folder == null) slotAt(geometry, start, current() - 1) else null
+                    val widgetHit = if (folder == null && current() > 0) {
                         geometry.widgets.entries.firstOrNull { (_, value) ->
-                            value.first == pager.currentPage - 1 && value.second.contains(start)
+                            value.first == current() - 1 && value.second.contains(start)
                         }
                     } else null
                     // A resize handle has its own gesture
@@ -456,7 +477,7 @@ internal fun HomePages(
                     // The clock page has its own long press; an open folder only lets its apps be dragged
                     if (folder != null && folderKey == null) return@awaitEachGesture
                     // Page 1 has its own long press, and no dock
-                    if (folder == null && pager.currentPage == 0) return@awaitEachGesture
+                    if (folder == null && current() <= 0) return@awaitEachGesture
 
                     // Watches, without taking the touch from scrolling and clicks, until it is a long press
                     var ended = false
@@ -517,8 +538,19 @@ internal fun HomePages(
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
             userScrollEnabled = !drag.isActive,
-        ) { page ->
-            if (page == 0) {
+        ) { physical ->
+            val page = physical - lead
+            if (page < 0) {
+                val active by remember(physical) {
+                    derivedStateOf { abs(pager.currentPage + pager.currentPageOffsetFraction - physical) < 1f }
+                }
+                LyricsHomePage(
+                    active = active,
+                    topPadding = insets.calculateTopPadding(),
+                    bottomPadding = bottomInset + DotsHeight + 20.dp,
+                    bottomBar = { MiniMusicBar() },
+                )
+            } else if (page == 0) {
                 // Ends above the dots and the dock, fading out, so that nothing scrolls behind them
                 Box(
                     Modifier
@@ -561,12 +593,12 @@ internal fun HomePages(
                 .padding(bottom = bottomInset + 12.dp)
                 // On page 1 the dock slides away and the dots take its place; it comes back with the swipe
                 .graphicsLayer {
-                    translationY = (1f - dockShown(pager.currentPage, pager.currentPageOffsetFraction)) * dockSpace
+                    translationY = (1f - dockShown(current(), pager.currentPageOffsetFraction)) * dockSpace
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // On the app pages only: page 1 has the music widget
-            val barShown = dockShown(pager.currentPage, pager.currentPageOffsetFraction)
+            val barShown = dockShown(current(), pager.currentPageOffsetFraction)
             if (hasMusic && !editMode && barShown > 0.01f) {
                 MiniMusicBar(Modifier.graphicsLayer { alpha = barShown })
                 Spacer(Modifier.height(MiniBarSpace - 52.dp))
@@ -586,7 +618,7 @@ internal fun HomePages(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.graphicsLayer { alpha = dockShown(pager.currentPage, pager.currentPageOffsetFraction) }) {
+            Box(Modifier.graphicsLayer { alpha = dockShown(current(), pager.currentPageOffsetFraction) }) {
                 Dock(layout, apps, editMode, drag, geometry, onOpenFolder = { openFolder = it })
             }
         }
@@ -640,7 +672,7 @@ internal fun HomePages(
 
         // While dragging: where to hold to reach the next or previous page
         val dragging = drag.item != null
-        val canGoBack = pager.currentPage > 1
+        val canGoBack = current() > 1
         AnimatedVisibility(
             visible = dragging && canGoBack,
             enter = fadeIn(), exit = fadeOut(),
@@ -676,12 +708,12 @@ internal fun HomePages(
             onDismiss = { pickWidget = false },
             onWidgetSelected = { widget ->
                 pickWidget = false
-                val page = (pager.currentPage - 1).coerceAtLeast(0)
+                val page = (current() - 1).coerceAtLeast(0)
                 val cell = geometry.cellSize(page)?.let { with(density) { DpSize(it.width.toDp(), it.height.toDp()) } }
                     ?: DpSize(98.dp, RowHeight)
                 val (w, h) = defaultWidgetSize(widget, cell)
                 viewModel.addWidget(widget, page, w, h)
-                if (pager.currentPage == 0) scope.launch { pager.animateScrollToPage(1) }
+                if (current() <= 0) scope.launch { pager.animateScrollToPage(currentLead + 1) }
             },
         )
 
