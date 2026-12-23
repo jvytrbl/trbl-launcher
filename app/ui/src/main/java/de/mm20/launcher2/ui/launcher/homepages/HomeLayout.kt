@@ -130,6 +130,13 @@ data class HomeLayout(
         return removeFromFolder(folder, key).place(HomeItem.App(key), to)
     }
 
+    /** Puts the apps of the folder at [slot] in the order of [keys]. No app gets lost or added. */
+    fun reorderFolder(slot: HomeSlot, keys: List<String>): HomeLayout {
+        val item = this[slot] as? HomeItem.Folder ?: return this
+        val ordered = keys.distinct().filter { it in item.keys }
+        return with(slot, item.copy(keys = ordered + (item.keys - ordered.toSet())))
+    }
+
     fun renameFolder(slot: HomeSlot, name: String): HomeLayout {
         val item = this[slot] as? HomeItem.Folder ?: return this
         return with(slot, item.copy(name = name))

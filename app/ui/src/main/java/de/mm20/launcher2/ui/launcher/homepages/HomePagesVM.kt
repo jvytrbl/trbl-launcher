@@ -156,6 +156,7 @@ class HomePagesVM : ViewModel(), KoinComponent {
         HomeLayoutStore.update { it.moveOutOfFolder(folder, key, to) }
     fun removeFromFolder(folder: HomeSlot, key: String) =
         HomeLayoutStore.update { it.removeFromFolder(folder, key) }
+    fun reorderFolder(slot: HomeSlot, keys: List<String>) = HomeLayoutStore.update { it.reorderFolder(slot, keys) }
     fun renameFolder(slot: HomeSlot, name: String) = HomeLayoutStore.update { it.renameFolder(slot, name) }
     fun remove(slot: HomeSlot) = HomeLayoutStore.update { it.remove(slot) }
     fun addPage() = HomeLayoutStore.update { it.addPage() }

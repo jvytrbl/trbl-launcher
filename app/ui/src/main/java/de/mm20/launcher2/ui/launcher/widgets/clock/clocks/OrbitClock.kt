@@ -1,11 +1,6 @@
 package de.mm20.launcher2.ui.launcher.widgets.clock.clocks
 
 import android.text.format.DateFormat
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -13,7 +8,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,45 +61,13 @@ fun OrbitClock(
                 ((hour + 11) % 12) + 1
             }).toString()
 
-    val secsAngleStart = second / 60f * Float.TWO_PI
-    val minsAngleStart = minute / 60f * Float.TWO_PI + secsAngleStart / 60f
-    val hourAngleStart = hour % 12 / 12f * Float.TWO_PI + minsAngleStart / 12f
-
-    val infiniteTransition = rememberInfiniteTransition(label = "timeInfiniteTransition")
-
-    val animatedSecs by infiniteTransition.animateFloat(
-        initialValue = secsAngleStart,
-        targetValue = secsAngleStart + Float.TWO_PI,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = 60 * 1000,
-                easing = LinearEasing
-            )
-        ),
-        label = "secondsAnimation"
-    )
-    val animatedMins by infiniteTransition.animateFloat(
-        initialValue = minsAngleStart,
-        targetValue = minsAngleStart + Float.TWO_PI,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = 60 * 60 * 1000,
-                easing = LinearEasing
-            )
-        ),
-        label = "minutesAnimation"
-    )
-    val animatedHrs by infiniteTransition.animateFloat(
-        initialValue = hourAngleStart,
-        targetValue = hourAngleStart + Float.TWO_PI,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = 12 * 60 * 60 * 1000,
-                easing = LinearEasing
-            )
-        ),
-        label = "hoursAnimation"
-    )
+    // Straight from the time, not animated: the dots move too slowly to see, and an animation
+    // would redraw the whole home screen on every refresh of the display, for as long as it is
+    // shown. Without seconds, the hands only need to move every few seconds.
+    val shownSecond = if (showSeconds && verticalLayout) second else second / 10 * 10
+    val animatedSecs = shownSecond / 60f * Float.TWO_PI
+    val animatedMins = minute / 60f * Float.TWO_PI + animatedSecs / 60f
+    val animatedHrs = hour % 12 / 12f * Float.TWO_PI + animatedMins / 12f
 
     val fgTone = if (!darkColors) 10 else 90
     val bgTone = if (!darkColors) 90 else 30

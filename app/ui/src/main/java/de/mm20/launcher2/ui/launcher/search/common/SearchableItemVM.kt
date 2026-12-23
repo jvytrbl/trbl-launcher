@@ -85,11 +85,11 @@ class SearchableItemVM : ListItemViewModel(), KoinComponent {
 
     val badge = searchable.flatMapLatest {
         if (it == null) emptyFlow() else badgeService.getBadge(it)
-    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+    }.stateIn(viewModelScope, WhileShown, null)
 
     val icon = searchable.combine(iconSize) { sh, sz -> sh to sz }.flatMapLatest { (s, size) ->
         if (s == null || size == 0) emptyFlow() else iconService.getIcon(s, size)
-    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+    }.stateIn(viewModelScope, WhileShown, null)
 
     val tags = searchable.flatMapLatest {
         if (it == null) emptyFlow() else tagsService.getTags(it)
@@ -241,20 +241,20 @@ class SearchableItemVM : ListItemViewModel(), KoinComponent {
     }
 
     val measurementSystem = locationSearchSettings.measurementSystem
-        .stateIn(viewModelScope, SharingStarted.Lazily, MeasurementSystem.Metric)
+        .stateIn(viewModelScope, WhileShown, MeasurementSystem.Metric)
 
     val showMap = locationSearchSettings.showMap
-        .stateIn(viewModelScope, SharingStarted.Lazily, false)
+        .stateIn(viewModelScope, WhileShown, false)
 
     val applyMapTheming = locationSearchSettings.themeMap
-        .stateIn(viewModelScope, SharingStarted.Lazily, false)
+        .stateIn(viewModelScope, WhileShown, false)
 
     val mapTileServerUrl = locationSearchSettings.tileServer
         .map { it ?: LocationSearchSettings.DefaultTileServerUrl }
-        .stateIn(viewModelScope, SharingStarted.Lazily, "")
+        .stateIn(viewModelScope, WhileShown, "")
 
     val callOnTap = contactSearchSettings.callOnTap
-        .stateIn(viewModelScope, SharingStarted.Lazily, false)
+        .stateIn(viewModelScope, WhileShown, false)
 
     fun reportUsage(searchable: SavableSearchable) {
         favoritesService.reportLaunch(searchable)
@@ -270,3 +270,10 @@ class SearchableItemVM : ListItemViewModel(), KoinComponent {
         appLockManager.setAppLockEnabled(context, searchable, enabled)
     }
 }
+
+/**
+ * Listens only while the item is on screen. Items are kept after they have been shown; if they
+ * went on listening, each notification would keep hundreds of them busy, also while other apps
+ * are used. The last value is kept, so nothing flickers when an item comes back.
+ */
+private val WhileShown = SharingStarted.WhileSubscribed(2000)

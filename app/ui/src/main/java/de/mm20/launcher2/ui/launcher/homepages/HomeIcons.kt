@@ -95,8 +95,13 @@ internal fun HomeIcon(
 internal fun smokeFallback(icon: LauncherIcon): LauncherIcon {
     if (icon !is StaticLauncherIcon) return icon
     val fg = icon.foregroundLayer as? MonochromeIconLayer ?: return icon
+    // The same object for the same icon: it holds the drawn picture, which would otherwise be
+    // drawn again each time a page is shown
+    fallbacks[icon]?.let { return it }
     return StaticLauncherIcon(
         foregroundLayer = fg.copy(scale = fg.scale * 0.62f),
         backgroundLayer = ColorLayer(0),
-    )
+    ).also { fallbacks.put(icon, it) }
 }
+
+private val fallbacks = android.util.LruCache<LauncherIcon, LauncherIcon>(150)

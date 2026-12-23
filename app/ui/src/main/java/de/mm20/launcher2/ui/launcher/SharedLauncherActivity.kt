@@ -546,6 +546,7 @@ abstract class SharedLauncherActivity(
 
     /** Follows the finger of a drag that started in the app list, wherever it goes */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        PerformanceMonitor.onTouch()
         if (HomeDragBus.isActive) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_MOVE -> HomeDragBus.move(Offset(event.x, event.y), event.eventTime)

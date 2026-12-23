@@ -23,6 +23,11 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        PerformanceMonitor.onTouch()
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onDestroy() {
         PerformanceMonitor.detach(this)
         super.onDestroy()

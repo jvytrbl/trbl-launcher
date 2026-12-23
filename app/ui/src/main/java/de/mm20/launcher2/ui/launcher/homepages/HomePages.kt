@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -166,6 +167,9 @@ private sealed interface DragSource {
 /** Drag and drop. Positions are relative to the pages' root. */
 private class DragState {
     var item by mutableStateOf<HomeItem?>(null)
+
+    /** The order of the open folder's apps while one of them is dragged inside it */
+    var folderKeys by mutableStateOf<List<String>?>(null)
     var source by mutableStateOf<DragSource?>(null)
     var position by mutableStateOf(Offset.Zero)
     var hoverSlot by mutableStateOf<HomeSlot?>(null)
@@ -186,6 +190,7 @@ private class DragState {
     fun hides(slot: HomeSlot) = (source as? DragSource.Slot)?.slot == slot
 
     fun clear() {
+        folderKeys = null
         item = null; source = null; hoverSlot = null; hoverAction = null; edgeSince = 0L; edgeSide = 0
         widget = null; widgetTarget = null
     }
@@ -196,7 +201,10 @@ private class Geometry {
     var root: LayoutCoordinates? = null
     val slots = mutableMapOf<HomeSlot, Rect>()
     val actions = mutableMapOf<DropAction, Rect>()
-    val folderApps = mutableMapOf<String, Rect>()
+
+    /** The open folder's panel, and the grid of apps in it */
+    var folderPanel: Rect? = null
+    var folderGrid: Rect? = null
 
     /** The icons of the folders, which open folders grow out of */
     val folderIcons = mutableMapOf<HomeSlot, Rect>()
@@ -319,6 +327,16 @@ internal fun HomePages(
         drag.position = position
     }
 
+    /** Lifts an app inside the open folder, which stays open until the app leaves it */
+    fun startFolderDrag(folder: HomeSlot, key: String, position: Offset) {
+        val item = currentLayout[folder] as? HomeItem.Folder ?: return
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        drag.item = HomeItem.App(key)
+        drag.source = DragSource.InFolder(folder, key)
+        drag.folderKeys = item.keys
+        drag.position = position
+    }
+
     fun startWidgetDrag(widget: PlacedWidget, bounds: Rect, position: Offset) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         setEditMode(true)
@@ -331,6 +349,26 @@ internal fun HomePages(
     fun moveDrag(position: Offset, time: Long) {
         if (!drag.isActive) return
         drag.position = position
+        val folderKeys = drag.folderKeys
+        val fromFolder = drag.source as? DragSource.InFolder
+        if (folderKeys != null && fromFolder != null) {
+            val panel = geometry.folderPanel
+            val grid = geometry.folderGrid
+            if (openFolder != null && panel != null && grid != null &&
+                panel.inflate(with(density) { 12.dp.toPx() }).contains(position)
+            ) {
+                val index = folderIndexAt(grid, position, folderKeys.size, nearest = true)
+                if (index != null && folderKeys.indexOf(fromFolder.key) != index) {
+                    drag.folderKeys = folderKeys.withKeyAt(fromFolder.key, index)
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                return
+            }
+            // Out of the folder: it closes, and the app can go anywhere
+            drag.folderKeys = null
+            setEditMode(true)
+            openFolder = null
+        }
         drag.hoverAction = actionAt(geometry, position)
         val page = current() - 1
         val widget = drag.widget
@@ -396,6 +434,12 @@ internal fun HomePages(
         }
         val item = drag.item
         val source = drag.source
+        val folderKeys = drag.folderKeys
+        if (folderKeys != null && source is DragSource.InFolder) {
+            viewModel.reorderFolder(source.folder, folderKeys)
+            drag.clear()
+            return
+        }
         val target = drag.hoverSlot
         val action = drag.hoverAction
         drag.clear()
@@ -472,7 +516,8 @@ internal fun HomePages(
                     val start = down.position
                     val folder = openFolder
                     val folderKey = if (folder != null) {
-                        geometry.folderApps.entries.firstOrNull { it.value.contains(start) }?.key
+                        val keys = (currentLayout[folder] as? HomeItem.Folder)?.keys.orEmpty()
+                        geometry.folderGrid?.let { folderIndexAt(it, start, keys.size) }?.let { keys[it] }
                     } else null
                     val slot = if (folder == null) slotAt(geometry, start, current() - 1) else null
                     val widgetHit = if (folder == null && current() > 0) {
@@ -521,7 +566,7 @@ internal fun HomePages(
                     if (widgetHit != null && placed != null) {
                         startWidgetDrag(placed, widgetHit.value.second, start)
                     } else if (folder != null && folderKey != null) {
-                        startDrag(HomeItem.App(folderKey), DragSource.InFolder(folder, folderKey), start)
+                        startFolderDrag(folder, folderKey, start)
                     } else {
                         val item = slot?.let { currentLayout[it] }
                         if (item != null) startDrag(item, DragSource.Slot(slot), start)
@@ -541,10 +586,20 @@ internal fun HomePages(
                 }
             }
     ) {
+        // Pages stay composed, so that a swipe does not have to build their icons and widgets
+        // while it moves. They are added one by one, not all at the start.
+        var keptPages by remember { mutableIntStateOf(1) }
+        LaunchedEffect(Unit) {
+            while (keptPages < 4) {
+                delay(900)
+                snapshotFlow { pager.isScrollInProgress }.first { !it }
+                keptPages++
+            }
+        }
         HorizontalPager(
             state = pager,
             modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = keptPages,
             userScrollEnabled = !drag.isActive,
         ) { physical ->
             val page = physical - lead
@@ -679,6 +734,8 @@ internal fun HomePages(
                         folder = shown,
                         apps = apps,
                         geometry = geometry,
+                        order = drag.folderKeys,
+                        draggedKey = (drag.source as? DragSource.InFolder)?.key,
                         onRename = { viewModel.renameFolder(movingSlot, it) },
                     )
                 },
@@ -1197,6 +1254,8 @@ private fun FolderPanel(
     folder: HomeItem.Folder,
     apps: Map<String, Application>,
     geometry: Geometry,
+    order: List<String>?,
+    draggedKey: String?,
     onRename: (String) -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
@@ -1205,12 +1264,14 @@ private fun FolderPanel(
         onDispose {
             // A folder needs a name
             if (name.isBlank()) onRename(DefaultFolderName)
-            geometry.folderApps.clear()
+            geometry.folderPanel = null
+            geometry.folderGrid = null
         }
     }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { c -> geometry.folderPanel = geometry.place(c) }
             // Taps on the panel itself do not close it
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .padding(top = 18.dp, bottom = 24.dp, start = 8.dp, end = 8.dp),
@@ -1250,26 +1311,30 @@ private fun FolderPanel(
             )
         }
         val iconSize = homeIconSize()
-        val rows = folder.keys.chunked(HomeColumns)
-        Column(
-            modifier = Modifier
+        // After letting go, the new order stays until it has been saved
+        var unsaved by remember { mutableStateOf<List<String>?>(null) }
+        if (order != null && order != unsaved) unsaved = order
+        LaunchedEffect(folder.keys) { unsaved = null }
+        val keys = order ?: unsaved?.takeIf { it.toSet() == folder.keys.toSet() } ?: folder.keys
+        Box(
+            Modifier
                 .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(rememberScrollState(), enabled = draggedKey == null),
         ) {
-            for (row in rows) {
-                Row {
-                    for (key in row) {
-                        val app = apps[key]
-                        Box(
-                            Modifier
-                                .width(84.dp)
-                                .onGloballyPositioned { c -> geometry.place(c)?.let { geometry.folderApps[key] = it } },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (app != null) AppCell(app, iconSize, editMode = false, showLabel = true)
-                        }
-                    }
+            FolderGrid(
+                keys = keys,
+                cellWidth = 84.dp,
+                rowSpacing = 16.dp,
+                modifier = Modifier.onGloballyPositioned { c -> geometry.folderGrid = geometry.place(c) },
+            ) { key ->
+                val app = apps[key]
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = if (key == draggedKey) 0f else 1f },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (app != null) AppCell(app, iconSize, editMode = false, showLabel = true)
                 }
             }
         }

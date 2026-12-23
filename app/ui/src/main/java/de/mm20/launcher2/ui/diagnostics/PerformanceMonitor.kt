@@ -115,6 +115,9 @@ object PerformanceMonitor {
 
     private class MinuteStats(val minute: Long) {
         var frames = 0
+
+        /** Frames drawn although nobody has touched the screen for a while */
+        var untouched = 0
         var slow = 0
         var heapMb = 0f
         var pssMb = 0f
@@ -171,6 +174,10 @@ object PerformanceMonitor {
                 ?: if (now - lastKeystroke < 1200) "Typing in search" else scene
             scenes.getOrPut(name) { SceneStats() }.add(nanos, budget)
             minute(now).frames++
+            if (now - lastTouch > 4000) {
+                minute(now).untouched++
+                untouchedByScene[name] = (untouchedByScene[name] ?: 0) + 1
+            }
             if (nanos > budget * 3 / 2) minute(now).slow++
         }
     }
@@ -208,6 +215,14 @@ object PerformanceMonitor {
     }
 
     /** Called when any notification is posted, changed or removed */
+    private var lastTouch = 0L
+    private val untouchedByScene = mutableMapOf<String, Int>()
+
+    /** Called for every touch and key press in the launcher's windows */
+    fun onTouch() {
+        lastTouch = SystemClock.elapsedRealtime()
+    }
+
     fun onNotificationsChanged() {
         synchronized(lock) {
             notificationUpdates++
@@ -220,6 +235,7 @@ object PerformanceMonitor {
             startedAt = SystemClock.elapsedRealtime()
             startCpu = Process.getElapsedCpuTime()
             scenes.clear()
+            untouchedByScene.clear()
             minutes.clear()
             currentMinute = null
             searches.clear()
@@ -260,7 +276,8 @@ object PerformanceMonitor {
                     minute(now)
                     val index = (now - startedAt - 30_000).coerceAtLeast(0) / 60_000
                     val m = minutes.lastOrNull { it.minute <= index } ?: minute(now)
-                    if (m.frames == 0) memoryAway = memoryBreakdown()
+                    // Not right after the start, before the first frame
+                    if (m.frames == 0 && now - startedAt > 50_000) memoryAway = memoryBreakdown()
                     m.heapMb = heap
                     m.pssMb = pss
                     m.cpuMs = cpu - lastCpu
@@ -305,6 +322,12 @@ object PerformanceMonitor {
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         appendLine("- Battery: $level%, ${if (plugged) "charging" else "not charging"}")
         val power = context.getSystemService(PowerManager::class.java)
+        if (power != null && Build.VERSION.SDK_INT >= 30) {
+            val names = listOf("normal", "slightly warm", "warm, slowed down", "hot, slowed down a lot", "critical", "emergency", "shutdown")
+            val headroom = power.getThermalHeadroom(0)
+            appendLine("- Temperature: ${names.getOrElse(power.currentThermalStatus) { "unknown" }}" +
+                    if (headroom.isNaN()) "" else " (${(headroom * 100).roundToInt()}% of the way to being slowed down)")
+        }
         appendLine("- Battery saver: ${if (power?.isPowerSaveMode == true) "on" else "off"}")
         val animatorScale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         appendLine("- Animation scale: $animatorScale")
@@ -349,6 +372,10 @@ object PerformanceMonitor {
                 appendLine("- Key press to results, last ${sorted.size}: median ${sorted[sorted.size / 2]} ms, slowest ${sorted.last()} ms")
             }
             appendLine()
+            appendLine("## Frames drawn while nothing was touched for 4 s")
+            if (untouchedByScene.isEmpty()) appendLine("- None")
+            for ((name, count) in untouchedByScene.entries.sortedByDescending { it.value }) appendLine("- $name: $count")
+            appendLine()
             appendLine("## Busiest parts (processor time while recording)")
             // Threads with the same name, such as a pool's, are added up
             val byName = threadTimes().entries
@@ -365,11 +392,11 @@ object PerformanceMonitor {
             appendLine("## Over time (per minute, newest last)")
             appendLine("A minute with 0 MB was not measured: Android had paused the launcher. The next measured minute's CPU includes it.")
             appendLine()
-            appendLine("| Min | Frames | Slow | Java MB | Total MB | CPU ms | Busiest (ms) | Notif. | Keys |")
-            appendLine("|---|---|---|---|---|---|---|---|---|")
+            appendLine("| Min | Frames | Untouched | Slow | Java MB | Total MB | CPU ms | Busiest (ms) | Notif. | Keys |")
+            appendLine("|---|---|---|---|---|---|---|---|---|---|")
             for (m in minutes.toList().takeLast(30)) {
                 appendLine(
-                    "| ${m.minute} | ${m.frames} | ${m.slow} | ${m.heapMb.roundToInt()} | ${m.pssMb.roundToInt()} | ${m.cpuMs} | ${m.busiest} | ${m.notifications} | ${m.keystrokes} |"
+                    "| ${m.minute} | ${m.frames} | ${m.untouched} | ${m.slow} | ${m.heapMb.roundToInt()} | ${m.pssMb.roundToInt()} | ${m.cpuMs} | ${m.busiest} | ${m.notifications} | ${m.keystrokes} |"
                 )
             }
         }
