@@ -1,5 +1,10 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import androidx.core.net.toUri
+import android.provider.Telephony
+import android.provider.MediaStore
+import android.content.pm.PackageManager
+import android.content.Intent
 import android.app.Activity
 import android.content.Context
 import androidx.compose.ui.unit.IntRect
@@ -118,9 +123,21 @@ class HomePagesVM : ViewModel(), KoinComponent {
                     if (!loaded || apps.isEmpty()) return@collect
                     val installed = apps.map { it.key }.toSet()
                     val visible = apps.filter { it.key !in hidden }.map { it.key }
-                    HomeLayoutStore.update { it.sync(installed, visible, favorites.map { f -> f.key }) }
+                    HomeLayoutStore.update { it.sync(installed, visible, favorites.map { f -> f.key }.ifEmpty { usualApps(apps) }) }
                 }
         }
+    }
+
+    /** Phone, messages, browser, camera: for the dock of somebody who has no favourites yet */
+    private fun usualApps(apps: List<Application>): List<String> {
+        fun handler(intent: Intent) =
+            context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        return listOf(
+            handler(Intent(Intent.ACTION_DIAL)),
+            Telephony.Sms.getDefaultSmsPackage(context),
+            handler(Intent(Intent.ACTION_VIEW, "https://example.com".toUri())),
+            handler(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),
+        ).mapNotNull { name -> apps.firstOrNull { it.componentName.packageName == name }?.key }.distinct()
     }
 
     /** Opens [app], growing out of [bounds] */

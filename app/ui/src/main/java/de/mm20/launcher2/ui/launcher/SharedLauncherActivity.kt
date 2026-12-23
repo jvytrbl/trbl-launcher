@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher
 
+import de.mm20.launcher2.ui.launcher.welcome.WelcomeGuide
 import android.app.WallpaperManager
 import android.content.Intent
 import android.view.MotionEvent
@@ -67,10 +68,7 @@ import de.mm20.launcher2.ui.launcher.scaffold.components.FeedComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.LaunchComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.LauncherSettingsComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.NotificationsComponent
-import de.mm20.launcher2.ui.launcher.scaffold.components.PowerMenuComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.QuickSettingsComponent
-import de.mm20.launcher2.ui.launcher.scaffold.components.RecentsComponent
-import de.mm20.launcher2.ui.launcher.scaffold.components.ScreenOffComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SearchComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SecretComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.WidgetsComponent
@@ -351,21 +349,6 @@ abstract class SharedLauncherActivity(
                                                 animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
                                             )
 
-                                            is GestureAction.Recents -> ScaffoldGesture(
-                                                component = RecentsComponent,
-                                                animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
-                                            )
-
-                                            is GestureAction.PowerMenu -> ScaffoldGesture(
-                                                component = PowerMenuComponent,
-                                                animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
-                                            )
-
-                                            is GestureAction.ScreenLock -> ScaffoldGesture(
-                                                component = ScreenOffComponent,
-                                                animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
-                                            )
-
                                             is GestureAction.Feed -> ScaffoldGesture(
                                                 component = FeedComponent,
                                                 animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
@@ -497,6 +480,7 @@ abstract class SharedLauncherActivity(
                                 }
                             }
                             LauncherBottomSheets()
+                            if (mode == LauncherActivityMode.Launcher) WelcomeGuide()
                         }
                         }
                     }

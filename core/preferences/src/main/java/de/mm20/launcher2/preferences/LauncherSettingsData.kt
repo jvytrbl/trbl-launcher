@@ -63,7 +63,7 @@ data class LauncherSettingsData internal constructor(
 
     val homeScreenDock: Boolean = false,
     val homeScreenDockRows: Int = 1,
-    val homeScreenWidgets: Boolean = false,
+    val homeScreenWidgets: Boolean = true,
 
     val favoritesEnabled: Boolean = true,
     val favoritesFrequentlyUsed: Boolean = true,
@@ -114,7 +114,7 @@ data class LauncherSettingsData internal constructor(
 
     val searchBarStyle: SearchBarStyle = SearchBarStyle.Transparent,
     val searchBarColors: SearchBarColors = SearchBarColors.Auto,
-    val searchBarKeyboard: Boolean = true,
+    val searchBarKeyboard: Boolean = false,
     val searchLaunchOnEnter: Boolean = true,
     val searchBarBottom: Boolean = false,
     val searchBarFixed: Boolean = false,
@@ -151,11 +151,11 @@ data class LauncherSettingsData internal constructor(
     val widgetsEditButton: Boolean = true,
     val widgetScreenCount: Int = 1,
 
-    val gesturesSwipeDown: GestureAction = GestureAction.Search,
+    val gesturesSwipeDown: GestureAction = GestureAction.Notifications,
     val gesturesSwipeLeft: GestureAction = GestureAction.NoAction,
     val gesturesSwipeRight: GestureAction = GestureAction.NoAction,
-    val gesturesSwipeUp: GestureAction = GestureAction.Widgets(),
-    val gesturesDoubleTap: GestureAction = GestureAction.ScreenLock,
+    val gesturesSwipeUp: GestureAction = GestureAction.Search,
+    val gesturesDoubleTap: GestureAction = GestureAction.NoAction,
     val gesturesLongPress: GestureAction = GestureAction.NoAction,
     val gesturesHomeButton: GestureAction = GestureAction.NoAction,
 

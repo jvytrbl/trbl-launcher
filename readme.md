@@ -48,7 +48,7 @@ Android 13.
 
 ## Privacy
 
-- No access to files, contacts, calls or your exact location.
+- No access to files, contacts, calls or your exact location, and no accessibility service.
 - Calendar, approximate location, notifications and usage access are optional. You are asked, or
   turn them on yourself, only for the features that need them.
 - Connections are encrypted. To find lyrics, the title, artist, album and length of the song are

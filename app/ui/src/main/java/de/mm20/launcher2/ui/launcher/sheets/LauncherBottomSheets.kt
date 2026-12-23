@@ -16,8 +16,4 @@ fun LauncherBottomSheets() {
         tag = bottomSheetManager.editTagSheetShown.value,
         onDismiss = { bottomSheetManager.dismissEditTagSheet() }
     )
-    FailedGestureSheet(
-        bottomSheetManager.failedGestureSheetShown.value,
-        onDismiss = { bottomSheetManager.dismissFailedGestureSheet() }
-    )
 }
