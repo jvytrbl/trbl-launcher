@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -36,19 +37,23 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import kotlin.math.pow
 
-/** The colors of the cover, flowing slowly while [isMoving]. Dark enough for white text. */
+/**
+ * The colors of the cover, flowing slowly while [isMoving]. Dark enough for white text.
+ * @param motion speed of the flow, 1 by default, 0 to stand still
+ */
 @Composable
-internal fun AmbientBackground(albumArt: Bitmap?, isMoving: Boolean) {
+internal fun AmbientBackground(albumArt: Bitmap?, isMoving: Boolean, motion: Float = 1f) {
     val sigma = with(LocalDensity.current) { 56.dp.toPx() }
     val colors by produceState<Bitmap?>(null, albumArt) {
         value = albumArt?.let { withContext(Dispatchers.Default) { blurCover(it, sigma) } }
     }
     val time = remember { mutableFloatStateOf(0f) }
     val speed = remember { FloatArray(1) }
-    LaunchedEffect(isMoving) {
+    val currentMotion by rememberUpdatedState(motion)
+    LaunchedEffect(isMoving && motion > 0f) {
         // Animations are turned off in the system settings
         if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
-        flow(isMoving, speed) { time.floatValue += it }
+        flow(isMoving && currentMotion > 0f, speed) { time.floatValue += it * currentMotion }
     }
     Crossfade(colors, animationSpec = tween(900), label = "background") {
         if (it == null) return@Crossfade

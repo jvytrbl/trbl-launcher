@@ -136,6 +136,8 @@ internal data class PlayerInfo(
     val device: PlaybackDevice?,
     val playerPackage: String?,
     val lyrics: LyricsState,
+    /** Such as the playlist */
+    val source: String? = null,
 )
 
 internal class PlayerActions(
@@ -149,6 +151,7 @@ internal class PlayerActions(
     val cycleRepeat: () -> Unit = {},
     val switchOutput: () -> Unit = {},
     val retryLyrics: () -> Unit = {},
+    val openSettings: () -> Unit = {},
 )
 
 @Composable
@@ -168,6 +171,10 @@ internal fun PlayerPage(onClose: () -> Unit) {
     val repeatMode by controls.repeatMode.collectAsStateWithLifecycle(null)
     val device by controls.playbackDevice.collectAsStateWithLifecycle(null)
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
+    val source by controls.queueTitle.collectAsStateWithLifecycle(null)
+    val styleStore = remember(context) { LyricsStyleStore.get(context) }
+    val lyricsStyle by styleStore.style.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     var clock by remember { mutableStateOf<PlaybackClock?>(null) }
     val reportedClock by viewModel.clock.collectAsStateWithLifecycle(null)
@@ -197,6 +204,7 @@ internal fun PlayerPage(onClose: () -> Unit) {
         device = device,
         playerPackage = controls.currentPlayerPackage,
         lyrics = lyrics,
+        source = source,
     )
     val playerActions = remember(controls, viewModel, activity) {
         PlayerActions(
@@ -216,17 +224,28 @@ internal fun PlayerPage(onClose: () -> Unit) {
             cycleRepeat = controls::cycleRepeat,
             switchOutput = { (activity as? AppCompatActivity)?.let(controls::openOutputSwitcher) },
             retryLyrics = viewModel::retryLyrics,
+            openSettings = { showSettings = true },
         )
     }
 
     var mode by rememberSaveable { mutableStateOf(PlayerMode.Cover) }
-    PlayerContent(
-        info = info,
-        actions = playerActions,
-        mode = mode,
-        onModeChange = { mode = it },
-        position = { position },
-    )
+    CompositionLocalProvider(LocalLyricsStyle provides lyricsStyle) {
+        PlayerContent(
+            info = info,
+            actions = playerActions,
+            // The controls stay while the settings are open
+            mode = if (showSettings && mode == PlayerMode.Immersive) PlayerMode.Lyrics else mode,
+            onModeChange = { mode = it },
+            position = { position },
+        )
+    }
+    if (showSettings) {
+        LyricsSettingsSheet(
+            style = lyricsStyle,
+            onChange = { style -> styleStore.update { style } },
+            onDismiss = { showSettings = false },
+        )
+    }
 
     val keepScreenOn = isPlaying && mode != PlayerMode.Cover
     DisposableEffect(activity, keepScreenOn) {
@@ -266,7 +285,11 @@ internal fun PlayerContent(
                 .fillMaxSize()
                 .background(Color(0xFF17171B))
         ) {
-            AmbientBackground(info.albumArt, isMoving = info.isPlaying)
+            AmbientBackground(
+                info.albumArt,
+                isMoving = info.isPlaying,
+                motion = LocalLyricsStyle.current.motion,
+            )
             AnimatedContent(
                 targetState = mode == PlayerMode.Cover,
                 transitionSpec = {
@@ -615,16 +638,15 @@ private fun TopBar(
     onClose: () -> Unit,
     closeLabel: String,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp)
             .height(60.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
+                .align(Alignment.CenterStart)
                 .size(48.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onClose)
@@ -633,13 +655,56 @@ private fun TopBar(
         ) {
             Icon(ChevronDownIcon, contentDescription = null)
         }
-        if (info.device != null) {
-            Box(Modifier.padding(end = 6.dp)) {
-                DeviceIcon(info.device, size = 40.dp, onClick = actions.switchOutput)
+        if (info.source != null) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    // Room for the buttons on both sides
+                    .padding(horizontal = 100.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    stringResource(R.string.player_playing_from),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.7f),
+                    maxLines = 1,
+                )
+                Text(
+                    info.source,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val settingsLabel = stringResource(R.string.player_lyrics_settings)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = actions.openSettings)
+                    .semantics { contentDescription = settingsLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(TuneIcon, contentDescription = null, modifier = Modifier.size(22.dp))
+            }
+            if (info.device != null) {
+                Box(Modifier.padding(start = 4.dp, end = 6.dp)) {
+                    DeviceIcon(info.device, size = 40.dp, onClick = actions.switchOutput)
+                }
             }
         }
     }
 }
+
+private val TuneIcon = smallIcon(
+    "Tune",
+    "M4 7H13M19 7H20M4 17H6M12 17H20M16 4.500A2.500 2.500 0 1 1 16 9.500A2.500 2.500 0 1 1 16 4.500ZM9 14.500A2.500 2.500 0 1 1 9 19.500A2.500 2.500 0 1 1 9 14.500Z",
+)
 
 @Composable
 private fun TitleAndArtist(info: PlayerInfo, titleSize: Int, artistSize: Int) {

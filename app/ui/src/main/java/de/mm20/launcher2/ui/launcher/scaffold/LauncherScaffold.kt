@@ -1238,6 +1238,13 @@ internal fun LauncherScaffold(
 
         val nestedScrollConnection = remember(state) {
             object : NestedScrollConnection {
+                /**
+                 * Whether the page has scrolled during the current swipe. Then reaching its end
+                 * does not open another page: that needs a new swipe. Otherwise scrolling to the
+                 * last widget easily opens the search.
+                 */
+                var hasScrolledContent = false
+
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     if (source != NestedScrollSource.UserInput) return Offset.Zero
 
@@ -1255,6 +1262,9 @@ internal fun LauncherScaffold(
                     source: NestedScrollSource
                 ): Offset {
                     if (source == NestedScrollSource.UserInput) {
+                        if (consumed.y != 0f) hasScrolledContent = true
+                        val isChangingPage = state.currentProgress != 0f && state.currentProgress != 1f
+                        if (hasScrolledContent && !isChangingPage) return Offset.Zero
                         state.onDrag(available)
                         return available
                     }
@@ -1262,6 +1272,8 @@ internal fun LauncherScaffold(
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
+                    // The swipe has ended
+                    hasScrolledContent = false
                     return super.onPreFling(available)
                 }
 

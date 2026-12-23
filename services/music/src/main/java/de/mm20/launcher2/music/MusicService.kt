@@ -74,6 +74,9 @@ interface MusicService {
 
     val playbackDevice: Flow<PlaybackDevice?>
 
+    /** What the player is playing from, such as a playlist. Null if the player does not say. */
+    val queueTitle: Flow<String?>
+
     val lastPlayerPackage: String?
 
     fun next()
@@ -483,6 +486,27 @@ internal class MusicServiceImpl(
         combine(currentState, standardPlayModes) { state, modes ->
             state?.let { repeatMode(it.actions, it.customActions, modes) }
         }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
+
+    override val queueTitle: Flow<String?> = channelFlow {
+        currentMediaController.collectLatest { controller ->
+            if (controller == null) {
+                send(null)
+                return@collectLatest
+            }
+            send(controller.queueTitle?.toString()?.takeIf { it.isNotBlank() })
+            val callback = object : MediaController.Callback() {
+                override fun onQueueTitleChanged(title: CharSequence?) {
+                    trySend(title?.toString()?.takeIf { it.isNotBlank() })
+                }
+            }
+            try {
+                controller.registerCallback(callback, Handler(Looper.getMainLooper()))
+                awaitCancellation()
+            } finally {
+                controller.unregisterCallback(callback)
+            }
+        }
+    }.distinctUntilChanged().shareIn(scope, SharingStarted.WhileSubscribed(), 1)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val playbackDevice: Flow<PlaybackDevice?> =

@@ -37,6 +37,7 @@ class MusicWidgetVM: ViewModel(), KoinComponent {
     val shuffleMode: Flow<PlayMode?> = musicService.shuffleMode
     val repeatMode: Flow<PlayMode?> = musicService.repeatMode
     val playbackDevice: Flow<PlaybackDevice?> = musicService.playbackDevice
+    val queueTitle: Flow<String?> = musicService.queueTitle
 
     val hasPermission = permissionsManager.hasPermission(PermissionGroup.Notifications)
 

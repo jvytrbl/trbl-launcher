@@ -114,12 +114,15 @@ internal fun LyricsList(
         }
 
         val textMeasurer = rememberTextMeasurer()
+        val lyricsStyle = LocalLyricsStyle.current
+        val fontSize = fontSize * lyricsStyle.textScale
+        val fontFamily = remember(lyricsStyle.font) { lyricsStyle.font.family() }
         val style = MaterialTheme.typography.headlineMedium.copy(
             fontSize = fontSize,
             lineHeight = fontSize * 1.25f,
             fontWeight = FontWeight.Bold,
             color = Color.White,
-        )
+        ).let { if (fontFamily != null) it.copy(fontFamily = fontFamily) else it }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -179,6 +182,7 @@ private fun LyricsLine(
         tween(500), label = "blur",
     )
     val alignEnd = line.isSecondSinger
+    val glowStrength = LocalLyricsStyle.current.glow
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -231,7 +235,7 @@ private fun LyricsLine(
                 val result = layout ?: return@drawWithContent
                 if (activeness > 0f && words.isNotEmpty()) {
                     val now = position()
-                    for (word in words) drawWord(word, now, activeness)
+                    for (word in words) drawWord(word, now, activeness, glowStrength)
                 } else if (!isSynced) {
                     drawText(result, color = Color.White, alpha = 0.92f)
                 } else {
@@ -239,7 +243,7 @@ private fun LyricsLine(
                         result,
                         color = Color.White,
                         alpha = DimAlpha + (1f - DimAlpha) * activeness,
-                        shadow = glow(activeness * 0.45f),
+                        shadow = glow(activeness * 0.45f * glowStrength),
                     )
                 }
             }.then(clickModifier),
@@ -317,13 +321,13 @@ private fun splitWords(
     }
 }
 
-private fun DrawScope.drawWord(word: Word, position: Long, activeness: Float) {
+private fun DrawScope.drawWord(word: Word, position: Long, activeness: Float, glowStrength: Float) {
     val duration = (word.end - word.start).coerceAtLeast(1)
     val time = ((position - word.start).toFloat() / duration).coerceIn(0f, 1f)
     val sung = Color.White.copy(alpha = DimAlpha + (1f - DimAlpha) * activeness)
     val unsung = Color.White.copy(alpha = DimAlpha)
     // Long notes glow more
-    val glow = sin(time * PI).toFloat() * (0.35f + duration / 1500f).coerceAtMost(1f) * activeness
+    val glow = sin(time * PI).toFloat() * (0.35f + duration / 1500f).coerceAtMost(1f) * activeness * glowStrength
     val lift = -2.5.dp.toPx() * (1f - (1f - time) * (1f - time)) * activeness
     val topLeft = word.topLeft + Offset(0f, lift)
     when (val progress = word.progress(position)) {
@@ -347,7 +351,11 @@ private fun DrawScope.drawWord(word: Word, position: Long, activeness: Float) {
 
 private fun DrawScope.glow(strength: Float): Shadow? =
     if (strength < 0.02f) null
-    else Shadow(Color.White.copy(alpha = strength.coerceAtMost(1f) * 0.8f), blurRadius = 12.dp.toPx())
+    // Above 1, the glow spreads further instead of getting more opaque
+    else Shadow(
+        Color.White.copy(alpha = strength.coerceAtMost(1f) * 0.8f),
+        blurRadius = 12.dp.toPx() * strength.coerceAtLeast(1f),
+    )
 
 /** Three dots that fill up during a pause */
 @Composable
