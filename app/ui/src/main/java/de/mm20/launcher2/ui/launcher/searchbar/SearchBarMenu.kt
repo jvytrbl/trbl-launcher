@@ -35,6 +35,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.settings.SettingsActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import de.mm20.launcher2.ui.glass.WallpaperCropActivity
 
 @Composable
 fun RowScope.SearchBarMenu(
@@ -44,6 +48,10 @@ fun RowScope.SearchBarMenu(
     val context = LocalContext.current
     var showOverflowMenu by remember { mutableStateOf(false) }
     val rightIcon = AnimatedImageVector.animatedVectorResource(R.drawable.anim_ic_menu_clear)
+    // The launcher's own picker: it also updates the copy of the wallpaper that the glass shows
+    val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) context.startActivity(Intent(context, WallpaperCropActivity::class.java).setData(uri))
+    }
 
     Box(contentAlignment = Alignment.TopEnd) {
         IconButton(
@@ -75,12 +83,7 @@ fun RowScope.SearchBarMenu(
                 DropdownMenuItem(
                     shape = MenuDefaults.leadingItemShape,
                     onClick = {
-                        context.startActivity(
-                            Intent.createChooser(
-                                Intent(Intent.ACTION_SET_WALLPAPER),
-                                null
-                            )
-                        )
+                        pickWallpaper.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         showOverflowMenu = false
                     },
                     text = {

@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import de.mm20.launcher2.ui.base.BaseActivity
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 import de.mm20.launcher2.ui.theme.LauncherTheme
 
 class PlayerActivity : BaseActivity() {
@@ -14,11 +15,17 @@ class PlayerActivity : BaseActivity() {
         val transparent = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(transparent, transparent)
         super.onCreate(savedInstanceState)
+        PerformanceMonitor.attach(this, "Music player")
         setContent {
             LauncherTheme {
                 PlayerPage(onClose = { finish() })
             }
         }
+    }
+
+    override fun onDestroy() {
+        PerformanceMonitor.detach(this)
+        super.onDestroy()
     }
 
     companion object {

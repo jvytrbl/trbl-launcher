@@ -42,6 +42,7 @@ import de.mm20.launcher2.searchable.SavableSearchableRepository
 import de.mm20.launcher2.searchable.VisibilityLevel
 import de.mm20.launcher2.searchactions.actions.SearchAction
 import de.mm20.launcher2.services.favorites.FavoritesService
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -175,6 +176,7 @@ class SearchVM : ViewModel(), KoinComponent {
     private var searchJob: Job? = null
     fun search(query: String, forceRestart: Boolean = false) {
         if (searchQuery.value == query && !forceRestart) return
+        if (searchQuery.value != query) PerformanceMonitor.onKeystroke()
         if (searchQuery.value != query) {
             showFilters.value = false
         }
@@ -289,6 +291,7 @@ class SearchVM : ViewModel(), KoinComponent {
                         unitConverterResults.updateItems(ranked.unitConverters)
 
                         ranked.searchActions?.let { searchActionResults.updateItems(it) }
+                        PerformanceMonitor.onSearchResults()
 
                         if (launchOnEnter.value) {
                             bestMatch.value = when {

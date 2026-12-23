@@ -1,0 +1,289 @@
+package de.mm20.launcher2.ui.diagnostics
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Debug
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.FrameMetrics
+import android.view.Window
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Records how smooth the launcher is, to find out what makes it slow. Only numbers are kept:
+ * no app names, notification contents or typed text.
+ *
+ * Frame times are measured by Android after each frame is drawn, on a thread of their own, so
+ * that measuring costs the main thread nothing.
+ */
+object PerformanceMonitor {
+    /** Where the user is on the home screen, set by the home pages */
+    @Volatile
+    var homeScene: String = "Home: page 1"
+
+    /** Whether the search and app list is open */
+    @Volatile
+    var isSearchOpen = false
+
+    private val scene get() = if (isSearchOpen) "Search and app list" else homeScene
+
+    /** Windows that always count as one screen, such as the music player's */
+    private val fixedScenes = mutableMapOf<Int, String>()
+
+    private val thread by lazy { HandlerThread("PerformanceMonitor").apply { start() } }
+    private val handler by lazy { Handler(thread.looper) }
+    private val lock = Any()
+
+    private var startedAt = SystemClock.elapsedRealtime()
+    private var startCpu = Process.getElapsedCpuTime()
+    private val scenes = linkedMapOf<String, SceneStats>()
+    private val minutes = ArrayDeque<MinuteStats>()
+    private var currentMinute: MinuteStats? = null
+    private val searches = ArrayDeque<Long>()
+    private var lastKeystroke = 0L
+    private var pendingKeystroke = 0L
+    private var notificationUpdates = 0
+    private var attached = mutableSetOf<Int>()
+
+    /** How long the screen shows each frame, from the display's refresh rate */
+    @Volatile
+    private var frameBudgetNanos = 16_666_667L
+
+    private class SceneStats {
+        var frames = 0L
+        var slow = 0L
+        var frozen = 0L
+        val recent = LongArray(4000)
+        var recentCount = 0
+        var recentNext = 0
+        var worst = 0L
+
+        fun add(nanos: Long, budget: Long) {
+            frames++
+            if (nanos > budget * 3 / 2) slow++
+            if (nanos > 700_000_000L) frozen++
+            if (nanos > worst) worst = nanos
+            recent[recentNext] = nanos
+            recentNext = (recentNext + 1) % recent.size
+            if (recentCount < recent.size) recentCount++
+        }
+
+        fun percentile(p: Double): Long {
+            if (recentCount == 0) return 0
+            val sorted = recent.copyOf(recentCount).sorted()
+            return sorted[((sorted.size - 1) * p).roundToInt()]
+        }
+    }
+
+    private class MinuteStats(val minute: Long) {
+        var frames = 0
+        var slow = 0
+        var heapMb = 0f
+        var pssMb = 0f
+        var cpuMs = 0L
+        var notifications = 0
+        var keystrokes = 0
+    }
+
+    /** Starts measuring the frames of [activity]'s window. Can be called again; does nothing then. */
+    fun attach(activity: Activity, fixedScene: String? = null) {
+        val window = activity.window ?: return
+        val id = System.identityHashCode(window)
+        synchronized(lock) {
+            if (!attached.add(id)) return
+            if (fixedScene != null) fixedScenes[id] = fixedScene
+        }
+        val refresh = if (Build.VERSION.SDK_INT >= 30) activity.display?.refreshRate ?: 60f
+        else @Suppress("DEPRECATION") activity.windowManager.defaultDisplay.refreshRate
+        frameBudgetNanos = (1_000_000_000L / refresh.coerceAtLeast(30f)).toLong()
+        window.addOnFrameMetricsAvailableListener(listener, handler)
+        scheduleSampling(activity.applicationContext)
+    }
+
+    fun detach(activity: Activity) {
+        val window = activity.window ?: return
+        synchronized(lock) {
+            val id = System.identityHashCode(window)
+            fixedScenes.remove(id)
+            if (!attached.remove(id)) return
+        }
+        try {
+            window.removeOnFrameMetricsAvailableListener(listener)
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    private val listener = Window.OnFrameMetricsAvailableListener { window, metrics, _ ->
+        if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
+        val nanos = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
+        val budget = if (Build.VERSION.SDK_INT >= 31) {
+            metrics.getMetric(FrameMetrics.DEADLINE).takeIf { it > 0 } ?: frameBudgetNanos
+        } else frameBudgetNanos
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lock) {
+            // Frames soon after a key press count as typing
+            val name = fixedScenes[System.identityHashCode(window)]
+                ?: if (now - lastKeystroke < 1200) "Typing in search" else scene
+            scenes.getOrPut(name) { SceneStats() }.add(nanos, budget)
+            minute(now).frames++
+            if (nanos > budget * 3 / 2) minute(now).slow++
+        }
+    }
+
+    private fun minute(now: Long): MinuteStats {
+        val index = (now - startedAt) / 60_000
+        val current = currentMinute
+        if (current != null && current.minute == index) return current
+        val next = MinuteStats(index)
+        minutes.addLast(next)
+        while (minutes.size > 120) minutes.removeFirst()
+        currentMinute = next
+        return next
+    }
+
+    /** Called for each change of the search text */
+    fun onKeystroke() {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lock) {
+            lastKeystroke = now
+            if (pendingKeystroke == 0L) pendingKeystroke = now
+            minute(now).keystrokes++
+        }
+    }
+
+    /** Called when search results for the latest text have been shown */
+    fun onSearchResults() {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lock) {
+            if (pendingKeystroke == 0L) return
+            searches.addLast(now - pendingKeystroke)
+            while (searches.size > 60) searches.removeFirst()
+            pendingKeystroke = 0L
+        }
+    }
+
+    /** Called when any notification is posted, changed or removed */
+    fun onNotificationsChanged() {
+        synchronized(lock) {
+            notificationUpdates++
+            minute(SystemClock.elapsedRealtime()).notifications++
+        }
+    }
+
+    fun reset() {
+        synchronized(lock) {
+            startedAt = SystemClock.elapsedRealtime()
+            startCpu = Process.getElapsedCpuTime()
+            scenes.clear()
+            minutes.clear()
+            currentMinute = null
+            searches.clear()
+            notificationUpdates = 0
+            pendingKeystroke = 0L
+        }
+    }
+
+    private var sampling = false
+    private var lastCpu = 0L
+
+    /** Memory and processor use, once a minute */
+    private fun scheduleSampling(context: Context) {
+        synchronized(lock) {
+            if (sampling) return
+            sampling = true
+        }
+        lastCpu = Process.getElapsedCpuTime()
+        handler.post(object : Runnable {
+            override fun run() {
+                val runtime = Runtime.getRuntime()
+                val heap = (runtime.totalMemory() - runtime.freeMemory()) / 1048576f
+                val pss = Debug.getPss() / 1024f
+                val cpu = Process.getElapsedCpuTime()
+                synchronized(lock) {
+                    val m = minute(SystemClock.elapsedRealtime())
+                    m.heapMb = heap
+                    m.pssMb = pss
+                    m.cpuMs = cpu - lastCpu
+                }
+                lastCpu = cpu
+                handler.postDelayed(this, 60_000)
+            }
+        })
+    }
+
+    /** A plain text report to copy into a chat */
+    fun report(context: Context, extra: List<Pair<String, String>>): String = buildString {
+        val now = SystemClock.elapsedRealtime()
+        val ms = { nanos: Long -> String.format(Locale.US, "%.1f ms", nanos / 1e6) }
+        appendLine("# trbl-launcher diagnostics")
+        appendLine()
+        appendLine("## Device")
+        appendLine("- ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        appendLine("- Display budget per frame: ${ms(frameBudgetNanos)}")
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        appendLine("- Battery: $level%, ${if (plugged) "charging" else "not charging"}")
+        val power = context.getSystemService(PowerManager::class.java)
+        appendLine("- Battery saver: ${if (power?.isPowerSaveMode == true) "on" else "off"}")
+        val animatorScale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        appendLine("- Animation scale: $animatorScale")
+        val am = context.getSystemService(ActivityManager::class.java)
+        val memory = ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+        appendLine("- Free memory on the phone: ${memory.availMem / 1048576} MB of ${memory.totalMem / 1048576} MB${if (memory.lowMemory) " (LOW)" else ""}")
+        appendLine()
+        synchronized(lock) {
+            val minutesRunning = (now - startedAt) / 60_000
+            val cpu = Process.getElapsedCpuTime() - startCpu
+            appendLine("## Launcher")
+            appendLine("- Recording for: $minutesRunning min")
+            appendLine("- Process running for: ${(now - Process.getStartElapsedRealtime()) / 60_000} min")
+            appendLine("- Processor time used while recording: ${cpu / 1000} s")
+            val runtime = Runtime.getRuntime()
+            appendLine("- Java memory: ${(runtime.totalMemory() - runtime.freeMemory()) / 1048576} MB used, ${runtime.maxMemory() / 1048576} MB allowed")
+            appendLine("- Native memory: ${Debug.getNativeHeapAllocatedSize() / 1048576} MB")
+            appendLine("- Threads: ${Thread.activeCount()}")
+            appendLine("- Notification updates while recording: $notificationUpdates")
+            for ((name, value) in extra) appendLine("- $name: $value")
+            appendLine()
+            appendLine("## Smoothness by screen")
+            appendLine("Slow = longer than 1.5 frames. Frozen = longer than 0.7 s. Times are of the last 4000 frames.")
+            appendLine()
+            appendLine("| Screen | Frames | Slow | Frozen | Median | 90% | 99% | Worst |")
+            appendLine("|---|---|---|---|---|---|---|---|")
+            for ((name, s) in scenes) {
+                val slowPct = if (s.frames > 0) s.slow * 100.0 / s.frames else 0.0
+                appendLine(
+                    "| $name | ${s.frames} | ${String.format(Locale.US, "%.1f%%", slowPct)} | ${s.frozen} | " +
+                        "${ms(s.percentile(0.5))} | ${ms(s.percentile(0.9))} | ${ms(s.percentile(0.99))} | ${ms(s.worst)} |"
+                )
+            }
+            appendLine()
+            appendLine("## Search")
+            if (searches.isEmpty()) appendLine("- No typing recorded yet")
+            else {
+                val sorted = searches.sorted()
+                appendLine("- Key press to results, last ${sorted.size}: median ${sorted[sorted.size / 2]} ms, slowest ${sorted.last()} ms")
+            }
+            appendLine()
+            appendLine("## Over time (per minute, newest last)")
+            appendLine("| Min | Frames | Slow | Java MB | Total MB | CPU ms | Notif. | Keys |")
+            appendLine("|---|---|---|---|---|---|---|---|")
+            for (m in minutes.toList().takeLast(30)) {
+                appendLine(
+                    "| ${m.minute} | ${m.frames} | ${m.slow} | ${m.heapMb.roundToInt()} | ${m.pssMb.roundToInt()} | ${m.cpuMs} | ${m.notifications} | ${m.keystrokes} |"
+                )
+            }
+        }
+    }
+}

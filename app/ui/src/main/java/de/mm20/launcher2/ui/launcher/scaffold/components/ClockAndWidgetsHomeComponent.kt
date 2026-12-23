@@ -107,9 +107,22 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             modifier = modifier,
             insets = insets,
             onEditModeChange = { on ->
-                scope.launch { if (on) state.lock(hideSearchBar = true) else state.unlock() }
+                scope.launch {
+                    if (on) {
+                        state.lock(hideSearchBar = true)
+                    } else {
+                        // Always shows the search bar again, whatever hid it meanwhile
+                        state.unlock()
+                        state.resetSearchBarOffset()
+                    }
+                }
             },
-            onPageChange = { currentPage = it },
+            onPageChange = {
+                // Page 1 slides the search bar away while scrolling; the other pages do not scroll,
+                // so it would stay away there
+                if (it != currentPage) scope.launch { state.resetSearchBarOffset() }
+                currentPage = it
+            },
             onDragFromAppList = {
                 scope.launch {
                     state.navigateBack()

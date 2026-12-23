@@ -90,6 +90,11 @@ import de.mm20.launcher2.ui.locals.LocalWindowSize
 import de.mm20.launcher2.ui.overlays.OverlayHost
 import de.mm20.launcher2.ui.theme.LauncherTheme
 import de.mm20.launcher2.ui.theme.wallpaperColorsAsState
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import de.mm20.launcher2.ui.R
 
 
 abstract class SharedLauncherActivity(
@@ -107,6 +112,8 @@ abstract class SharedLauncherActivity(
             window.isStatusBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
+        PerformanceMonitor.attach(this)
+        watchOutsideWallpaperChanges()
 
         if (savedInstanceState != null) {
             pauseOnHome = savedInstanceState.getBoolean("pauseOnHome")
@@ -509,6 +516,32 @@ abstract class SharedLauncherActivity(
         super.onNewIntent(intent)
         isNewIntent = true
         if (intent.hasCategory(Intent.CATEGORY_HOME)) HomeButtonEvents.press()
+    }
+
+    private var wallpaperListener: WallpaperManager.OnColorsChangedListener? = null
+
+    /**
+     * Android does not let the launcher read the phone's wallpaper, so the glass shows a copy of
+     * the picture that was set through the launcher. When the wallpaper is changed elsewhere, the
+     * copy no longer matches: say how to fix it.
+     */
+    private fun watchOutsideWallpaperChanges() {
+        if (!isAtLeastApiLevel(27)) return
+        val listener = WallpaperManager.OnColorsChangedListener { _, which ->
+            if (which and WallpaperManager.FLAG_SYSTEM == 0) return@OnColorsChangedListener
+            if (GlassWallpaperStore.wallpaper.value == null) return@OnColorsChangedListener
+            val sinceOwnChange = android.os.SystemClock.elapsedRealtime() - GlassWallpaperStore.lastSetAt
+            if (sinceOwnChange < 60_000) return@OnColorsChangedListener
+            Toast.makeText(this, R.string.wallpaper_changed_outside, Toast.LENGTH_LONG).show()
+        }
+        wallpaperListener = listener
+        WallpaperManager.getInstance(this).addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+    }
+
+    override fun onDestroy() {
+        PerformanceMonitor.detach(this)
+        wallpaperListener?.let { WallpaperManager.getInstance(this).removeOnColorsChangedListener(it) }
+        super.onDestroy()
     }
 
     /** Follows the finger of a drag that started in the app list, wherever it goes */

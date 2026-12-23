@@ -1,6 +1,9 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import android.app.Activity
 import android.content.Context
+import androidx.compose.ui.unit.IntRect
+import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.edit
 import de.mm20.launcher2.preferences.WidgetScreenTarget
 import de.mm20.launcher2.widgets.AppsWidget
@@ -22,6 +25,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import de.mm20.launcher2.notifications.NotificationRepository
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 
 class HomePagesVM : ViewModel(), KoinComponent {
     private val searchService: SearchService by inject()
@@ -29,10 +34,14 @@ class HomePagesVM : ViewModel(), KoinComponent {
     private val favoritesService: FavoritesService by inject()
     private val context: Context by inject()
     private val widgetRepository: WidgetRepository by inject()
+    private val notificationRepository: NotificationRepository by inject()
 
     init {
         HomeLayoutStore.init(context)
         removeFavoritesWidgetOnce()
+        viewModelScope.launch {
+            notificationRepository.notifications.collect { PerformanceMonitor.onNotificationsChanged() }
+        }
     }
 
     /**
@@ -85,6 +94,18 @@ class HomePagesVM : ViewModel(), KoinComponent {
                     HomeLayoutStore.update { it.sync(installed, visible, favorites.map { f -> f.key }) }
                 }
         }
+    }
+
+    /** Opens [app], growing out of [bounds] */
+    fun launch(app: Application, context: Context, bounds: IntRect?) {
+        val view = (context as? Activity)?.window?.decorView
+        val options = if (bounds != null && view != null) {
+            ActivityOptionsCompat.makeScaleUpAnimation(view, bounds.left, bounds.top, bounds.width, bounds.height)
+        } else {
+            ActivityOptionsCompat.makeBasic()
+        }
+        if (app.launch(context, options.toBundle())) favoritesService.reportLaunch(app)
+        else favoritesService.reset(app)
     }
 
     fun move(from: HomeSlot, to: HomeSlot) = HomeLayoutStore.update { it.move(from, to) }

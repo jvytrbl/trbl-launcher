@@ -1098,6 +1098,13 @@
     <string name="home_added">Added to page %1$d</string>
     <string name="home_already_added">Already on your home pages</string>
     <string name="home_folder_name">Folder name</string>
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_settings_summary">Smoothness and memory report, to send when the launcher feels slow</string>
+    <string name="diagnostics_summary">Use the launcher normally for a while, especially where it feels slow, then copy this report and send it. It holds only numbers: no app names, notifications or typed text.</string>
+    <string name="diagnostics_copy">Copy report</string>
+    <string name="diagnostics_copied">Report copied</string>
+    <string name="diagnostics_reset">Start over</string>
+    <string name="wallpaper_changed_outside">The wallpaper was changed outside trbl-launcher. To make the glass match it, set it with ⋮ › Wallpaper on the search bar.</string>
     <string name="player_lyrics_settings">Lyrics settings</string>
     <string name="player_lyrics_reset">Reset</string>
     <string name="player_lyrics_preview">Every light is turning gold</string>

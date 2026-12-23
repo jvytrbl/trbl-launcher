@@ -47,6 +47,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import org.koin.compose.koinInject
+import de.mm20.launcher2.badges.Badge
+import de.mm20.launcher2.badges.BadgeService
+import de.mm20.launcher2.icons.LauncherIcon
+import de.mm20.launcher2.icons.IconService
+import androidx.compose.runtime.State
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.imePadding
@@ -93,8 +99,6 @@ import de.mm20.launcher2.ui.component.ShapedLauncherIcon
 import de.mm20.launcher2.ui.glass.LocalGlassWallpaper
 import de.mm20.launcher2.ui.glass.glass
 import de.mm20.launcher2.ui.ktx.toPixels
-import de.mm20.launcher2.ui.launcher.search.common.SearchableItemVM
-import de.mm20.launcher2.ui.launcher.search.listItemViewModel
 import de.mm20.launcher2.ui.locals.LocalDimWallpaper
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 import kotlinx.coroutines.flow.first
@@ -117,15 +121,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.spring
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 
 private val DockHeight = 84.dp
 private val DotsHeight = 30.dp
-private val EdgeWidth = 28.dp
+private val EdgeWidth = 56.dp
 private val FadeHeight = 28.dp
 
 /** Icon, label and a 26 dp gap, as in the mockup */
 private val RowHeight = 108.dp
-private const val EdgeDelay = 550L
+private const val EdgeDelay = 420L
 
 /** Where a dragged item can be dropped, besides a cell or the dock */
 private enum class DropAction { Remove, Info, Uninstall }
@@ -146,10 +151,13 @@ private class DragState {
     var hoverAction by mutableStateOf<DropAction?>(null)
     var edgeSince = 0L
 
+    /** -1 or 1 while the finger is at the left or right edge */
+    var edgeSide by mutableStateOf(0)
+
     fun hides(slot: HomeSlot) = (source as? DragSource.Slot)?.slot == slot
 
     fun clear() {
-        item = null; source = null; hoverSlot = null; hoverAction = null; edgeSince = 0L
+        item = null; source = null; hoverSlot = null; hoverAction = null; edgeSince = 0L; edgeSide = 0
     }
 }
 
@@ -209,6 +217,16 @@ internal fun HomePages(
     val currentOnDragFromAppList by rememberUpdatedState(onDragFromAppList)
 
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect(onPageChange) }
+    LaunchedEffect(pager) {
+        snapshotFlow {
+            when {
+                openFolder != null -> "Home: folder"
+                editMode -> "Home: rearranging"
+                pager.currentPage == 0 -> "Home: page 1"
+                else -> "Home: app pages"
+            }
+        }.collect { PerformanceMonitor.homeScene = it }
+    }
 
     fun setEditMode(on: Boolean) {
         if (editMode == on) return
@@ -242,6 +260,7 @@ internal fun HomePages(
         val edge = with(density) { EdgeWidth.toPx() }
         val atRight = position.x > rootWidth - edge
         val atLeft = position.x < edge
+        drag.edgeSide = if (atRight) 1 else if (atLeft && pager.currentPage > 1) -1 else 0
         if (!(atRight || atLeft) || pager.isScrollInProgress) {
             drag.edgeSince = 0L
             return
@@ -507,6 +526,20 @@ internal fun HomePages(
             }
         }
 
+        // While dragging: where to hold to reach the next or previous page
+        val dragging = drag.item != null
+        val canGoBack = pager.currentPage > 1
+        AnimatedVisibility(
+            visible = dragging && canGoBack,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) { PageEdge(left = true, active = drag.edgeSide == -1) }
+        AnimatedVisibility(
+            visible = dragging,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.CenterEnd),
+        ) { PageEdge(left = false, active = drag.edgeSide == 1, adds = pager.currentPage == pager.pageCount - 1) }
+
         val dragged = drag.item
         if (dragged != null) {
             val iconSize = homeIconSize()
@@ -530,6 +563,29 @@ internal fun HomePages(
     }
 }
 
+/** A glass strip at the side of the screen; holding a dragged app there turns the page */
+@Composable
+private fun PageEdge(left: Boolean, active: Boolean, adds: Boolean = false) {
+    val shape = if (left) RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
+    else RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
+    val alpha by animateFloatAsState(if (active) 0.34f else 0.14f, label = "edge")
+    Box(
+        Modifier
+            .width(if (active) 44.dp else 32.dp)
+            .height(220.dp)
+            .background(Color.White.copy(alpha = alpha), shape)
+            .border(1.dp, Color.White.copy(alpha = alpha + 0.2f), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(if (adds) R.drawable.add_24px else if (left) R.drawable.chevron_backward_24px else R.drawable.chevron_forward_24px),
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
 /** Fades the bottom edge of the content to transparent */
 private fun Modifier.fadeBottom(height: Dp): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -545,6 +601,25 @@ private fun Modifier.fadeBottom(height: Dp): Modifier = this
             blendMode = BlendMode.DstIn,
         )
     }
+
+/**
+ * The icon of [app], loaded only while it is shown. Unlike the app list's items, which keep
+ * listening for changes once they have been shown, this stops when the icon leaves the screen.
+ */
+@Composable
+private fun rememberIcon(app: Application, size: Dp): State<LauncherIcon?> {
+    val iconService: IconService = koinInject()
+    val sizePx = size.toPixels().toInt()
+    val flow = remember(app.key, sizePx) { iconService.getIcon(app, sizePx) }
+    return flow.collectAsStateWithLifecycle(null)
+}
+
+@Composable
+private fun rememberBadge(app: Application): State<Badge?> {
+    val badgeService: BadgeService = koinInject()
+    val flow = remember(app.key) { badgeService.getBadge(app) }
+    return flow.collectAsStateWithLifecycle(null)
+}
 
 @Composable
 private fun homeIconSize(): Dp = (LocalGridSettings.current.iconSize * 5 / 4).dp
@@ -667,11 +742,9 @@ private fun AppCell(
     showLabel: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel: SearchableItemVM = listItemViewModel(key = "home-${app.key}")
-    val sizePx = iconSize.toPixels()
-    LaunchedEffect(app, sizePx) { viewModel.init(app, sizePx.toInt()) }
-    val icon by viewModel.icon.collectAsStateWithLifecycle()
-    val badge by viewModel.badge.collectAsStateWithLifecycle()
+    val viewModel: HomePagesVM = viewModel()
+    val icon by rememberIcon(app, iconSize)
+    val badge by rememberBadge(app)
     val context = LocalContext.current
     var bounds by remember { mutableStateOf(IntRect.Zero) }
     val label = app.labelOverride ?: app.label
@@ -682,7 +755,7 @@ private fun AppCell(
                 enabled = !editMode,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { viewModel.launch(context, bounds) }
+            ) { viewModel.launch(app, context, bounds) }
             .semantics { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -832,10 +905,7 @@ private fun FolderPanel(
 
 @Composable
 private fun MiniIcon(app: Application, size: Dp) {
-    val viewModel: SearchableItemVM = listItemViewModel(key = "home-mini-${app.key}")
-    val sizePx = size.toPixels()
-    LaunchedEffect(app, sizePx) { viewModel.init(app, sizePx.toInt()) }
-    val icon by viewModel.icon.collectAsStateWithLifecycle()
+    val icon by rememberIcon(app, size)
     ShapedLauncherIcon(size = size, icon = { icon })
 }
 
@@ -843,10 +913,7 @@ private fun MiniIcon(app: Application, size: Dp) {
 private fun ItemIcon(item: HomeItem, apps: Map<String, Application>, size: Dp) {
     when (item) {
         is HomeItem.App -> apps[item.key]?.let { app ->
-            val viewModel: SearchableItemVM = listItemViewModel(key = "home-${app.key}")
-            val sizePx = size.toPixels()
-            LaunchedEffect(app, sizePx) { viewModel.init(app, sizePx.toInt()) }
-            val icon by viewModel.icon.collectAsStateWithLifecycle()
+            val icon by rememberIcon(app, size)
             ShapedLauncherIcon(size = size, icon = { icon })
         }
 

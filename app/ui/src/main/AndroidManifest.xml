@@ -95,6 +95,12 @@
             android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
 
         <activity
+            android:name=".diagnostics.DiagnosticsActivity"
+            android:exported="false"
+            android:label="@string/diagnostics_title"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+
+        <activity
             android:name=".launcher.player.PlayerActivity"
             android:excludeFromRecents="true"
             android:exported="false"

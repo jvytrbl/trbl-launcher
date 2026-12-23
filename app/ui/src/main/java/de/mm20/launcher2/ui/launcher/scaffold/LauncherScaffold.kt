@@ -152,6 +152,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.absoluteValue
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 
 enum class ScaffoldAnimation {
     Rubberband,
@@ -1211,6 +1212,11 @@ internal fun LauncherScaffold(
             WallpaperBlur {
                 if (hasGlassWallpaper) 0 else (maxRadius * state.currentProgress).toInt()
             }
+        }
+
+        LaunchedEffect(state) {
+            snapshotFlow { state.currentComponent is SearchComponent && state.currentProgress > 0.5f }
+                .collect { PerformanceMonitor.isSearchOpen = it }
         }
 
         LaunchedEffect(state, onWallpaperBlurChange) {

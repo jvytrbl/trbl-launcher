@@ -1,9 +1,11 @@
 package de.mm20.launcher2.ui.settings.main
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavKey
 import de.mm20.launcher2.ui.R
+import de.mm20.launcher2.ui.diagnostics.DiagnosticsActivity
 import de.mm20.launcher2.ui.component.preferences.Preference
 import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
@@ -27,6 +29,7 @@ data object MainRoute: NavKey
 @Composable
 fun MainSettingsScreen() {
     val backStack = LocalBackStack.current
+    val context = LocalContext.current
     PreferenceScreen(
         title = stringResource(R.string.settings),
     ) {
@@ -103,6 +106,12 @@ fun MainSettingsScreen() {
                     onClick = {
                         backStack.add(BackupSettingsRoute)
                     }
+                )
+                Preference(
+                    icon = R.drawable.speed_24px,
+                    title = stringResource(id = R.string.diagnostics_title),
+                    summary = stringResource(id = R.string.diagnostics_settings_summary),
+                    onClick = { DiagnosticsActivity.open(context) }
                 )
                 Preference(
                     icon = R.drawable.bug_report_24px,

@@ -86,8 +86,14 @@ object GlassWallpaperStore {
      * Returns false if it could not be saved. Setting the phone's wallpaper continues in the
      * background, because Android restarts activities when the wallpaper colors change.
      */
+    /** When the launcher last set the phone's wallpaper, in the time base of SystemClock.elapsedRealtime */
+    @Volatile
+    var lastSetAt = 0L
+        private set
+
     suspend fun set(context: Context, image: Bitmap): Boolean {
         val appContext = context.applicationContext
+        lastSetAt = android.os.SystemClock.elapsedRealtime()
         if (!save(appContext, image)) return false
         scope.launch {
             try {
