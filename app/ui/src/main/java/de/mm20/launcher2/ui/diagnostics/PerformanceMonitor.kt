@@ -253,7 +253,11 @@ object PerformanceMonitor {
                     .maxByOrNull { it.value }
                 lastThreads = threads
                 synchronized(lock) {
-                    val m = minute(SystemClock.elapsedRealtime())
+                    // The sample is about the minute that has just passed, not the one that begins now
+                    val now = SystemClock.elapsedRealtime()
+                    minute(now)
+                    val index = (now - startedAt - 30_000).coerceAtLeast(0) / 60_000
+                    val m = minutes.lastOrNull { it.minute <= index } ?: minute(now)
                     m.heapMb = heap
                     m.pssMb = pss
                     m.cpuMs = cpu - lastCpu

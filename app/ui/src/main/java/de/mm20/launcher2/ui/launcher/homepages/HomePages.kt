@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -224,6 +225,7 @@ private class Geometry {
  * in place. Hold an app to rearrange: drag it to another cell, onto an app to make a folder,
  * to the dock, or to the actions on top. Apps can also be dragged here from the app list.
  * @param onPageChange told which page is shown, 0 for the clock and widgets page
+ * @param onLyricsShown told how much of the lyrics page is shown, 0 to 1, while swiping
  * @param onDragFromAppList called when an app is dragged out of the app list, to close it
  * @param homePage the clock and widgets page, which ends this much above the bottom
  */
@@ -233,6 +235,7 @@ internal fun HomePages(
     insets: PaddingValues,
     onEditModeChange: (Boolean) -> Unit,
     onPageChange: (Int) -> Unit,
+    onLyricsShown: (Float) -> Unit,
     onDragFromAppList: () -> Unit,
     homePage: @Composable (cutOff: Dp) -> Unit,
 ) {
@@ -278,6 +281,7 @@ internal fun HomePages(
     val currentOnDragFromAppList by rememberUpdatedState(onDragFromAppList)
 
     LaunchedEffect(pager) { snapshotFlow { current() }.collect(onPageChange) }
+    LyricsShownEffect(pager, { currentLead }, { appliedLead }, onLyricsShown)
     LaunchedEffect(pager) {
         snapshotFlow {
             when {
@@ -760,6 +764,30 @@ private fun PageEdge(left: Boolean, active: Boolean, adds: Boolean = false) {
         )
     }
 }
+
+/** Tells [onLyricsShown] how much of the lyrics page is shown, while swiping too */
+@Composable
+internal fun LyricsShownEffect(
+    pager: PagerState,
+    lead: () -> Int,
+    appliedLead: () -> Int,
+    onLyricsShown: (Float) -> Unit,
+) {
+    val currentOnLyricsShown by rememberUpdatedState(onLyricsShown)
+    LaunchedEffect(pager) {
+        snapshotFlow {
+            lyricsShown(pager.currentPage + pager.currentPageOffsetFraction, lead(), appliedLead())
+        }.collect { currentOnLyricsShown(it) }
+    }
+    DisposableEffect(Unit) { onDispose { currentOnLyricsShown(0f) } }
+}
+
+/**
+ * How much of the lyrics page is shown, 0 to 1, with the pager at [position]. [lead] is the number
+ * of pages before page 1 and [appliedLead] the one the pager has already been moved for.
+ */
+internal fun lyricsShown(position: Float, lead: Int, appliedLead: Int): Float =
+    (minOf(lead, appliedLead) - position).coerceIn(0f, 1f)
 
 /** How far the dock is shown: 0 on page 1, 1 from the first app page on */
 private fun dockShown(page: Int, offset: Float): Float = (page + offset).coerceIn(0f, 1f)

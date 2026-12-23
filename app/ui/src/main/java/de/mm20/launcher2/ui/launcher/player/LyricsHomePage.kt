@@ -1,6 +1,11 @@
 package de.mm20.launcher2.ui.launcher.player
 
-import android.os.Build
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.produceState
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,9 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -81,7 +83,6 @@ internal fun LyricsHomePage(
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val styleStore = remember(context) { LyricsStyleStore.get(context) }
     val style by styleStore.style.collectAsStateWithLifecycle()
-    val cover = remember(albumArt) { albumArt?.asImageBitmap() }
 
     var clock by remember { mutableStateOf<PlaybackClock?>(null) }
     val reportedClock by viewModel.clock.collectAsStateWithLifecycle(null)
@@ -99,34 +100,78 @@ internal fun LyricsHomePage(
         }
     }
 
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val playing = playbackState == PlaybackState.Playing
+    CompositionLocalProvider(LocalLyricsStyle provides style) {
+        LyricsHomeContent(
+            title = title.orEmpty(),
+            artist = artist.orEmpty(),
+            albumArt = albumArt,
+            lyrics = lyrics,
+            playing = playbackState == PlaybackState.Playing,
+            active = active,
+            position = { position },
+            duration = duration,
+            bottomPadding = bottomPadding,
+            onSeek = controls::seekTo,
+            onRetry = viewModel::retryLyrics,
+            onOpen = { PlayerActivity.open(context) },
+            onPrevious = controls::skipPrevious,
+            onTogglePause = controls::togglePause,
+            onNext = controls::skipNext,
+        )
+    }
+}
 
-    CompositionLocalProvider(LocalContentColor provides Color.White, LocalLyricsStyle provides style) {
+@Composable
+internal fun LyricsHomeContent(
+    title: String,
+    artist: String,
+    albumArt: Bitmap?,
+    lyrics: LyricsState,
+    playing: Boolean,
+    active: Boolean,
+    position: () -> Long,
+    duration: Long?,
+    bottomPadding: Dp,
+    onSeek: (Long) -> Unit,
+    onRetry: () -> Unit,
+    onOpen: () -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePause: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val cover = remember(albumArt) { albumArt?.asImageBitmap() }
+    val glow by produceState<Color?>(null, albumArt) {
+        value = albumArt?.let { withContext(Dispatchers.Default) { glowColor(it) } }
+    }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(Color(0xFF17171B))
         ) {
-            AmbientBackground(albumArt, isMoving = active && playing, motion = style.motion)
+            AmbientBackground(albumArt, isMoving = active && playing, motion = LocalLyricsStyle.current.motion)
 
-            // The cover glows softly behind the current line
-            if (cover != null && Build.VERSION.SDK_INT >= 31) {
-                Image(
-                    cover,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(240.dp)
-                        .alpha(0.5f)
-                        .blur(60.dp, BlurredEdgeTreatment.Unbounded)
-                        .clip(RoundedCornerShape(40.dp)),
-                )
-            }
+            // The cover's colour glows softly behind the current line
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val color = glow ?: return@drawBehind
+                        drawRect(
+                            Brush.radialGradient(
+                                0f to color.copy(alpha = 0.34f),
+                                0.5f to color.copy(alpha = 0.13f),
+                                1f to color.copy(alpha = 0f),
+                                radius = size.width * 0.62f,
+                            )
+                        )
+                    }
+            )
 
             Text(
-                text = listOfNotNull(title, artist?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                text = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.White.copy(alpha = 0.72f),
                 maxLines = 1,
@@ -141,12 +186,12 @@ internal fun LyricsHomePage(
             when (val state = lyrics) {
                 is LyricsState.Found -> LyricsList(
                     lyrics = state.lyrics,
-                    position = { position },
-                    fontSize = 32.sp,
+                    position = position,
+                    fontSize = 40.sp,
                     focus = if (state.lyrics.isSynced) 0.5f else 0.1f,
-                    horizontalPadding = 28.dp,
-                    spacing = 14.dp,
-                    onLineClick = { controls.seekTo(it.start) },
+                    horizontalPadding = 22.dp,
+                    spacing = 20.dp,
+                    onLineClick = { onSeek(it.start) },
                     centered = true,
                     modifier = Modifier
                         .fillMaxSize()
@@ -160,7 +205,7 @@ internal fun LyricsHomePage(
                         .clip(RoundedCornerShape(20.dp))
                         .then(
                             if (state == LyricsState.Error) Modifier.clickable(
-                                role = Role.Button, onClick = viewModel::retryLyrics
+                                role = Role.Button, onClick = onRetry
                             ) else Modifier
                         )
                 ) { LyricsMessage(state) }
@@ -168,13 +213,13 @@ internal fun LyricsHomePage(
 
             ControlPill(
                 cover = cover,
-                title = title.orEmpty(),
-                progress = duration?.takeIf { it > 0 }?.let { { (position.toFloat() / it).coerceIn(0f, 1f) } },
+                title = title,
+                progress = duration?.takeIf { it > 0 }?.let { { (position().toFloat() / it).coerceIn(0f, 1f) } },
                 playing = playing,
-                onOpen = { PlayerActivity.open(context) },
-                onPrevious = controls::skipPrevious,
-                onTogglePause = controls::togglePause,
-                onNext = controls::skipNext,
+                onOpen = onOpen,
+                onPrevious = onPrevious,
+                onTogglePause = onTogglePause,
+                onNext = onNext,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomPadding + 12.dp),
@@ -184,6 +229,22 @@ internal fun LyricsHomePage(
 }
 
 private val PillHeight = 64.dp
+
+/** The average colour of the cover, bright enough to glow */
+internal fun glowColor(cover: Bitmap): Color {
+    val software = cover.copy(Bitmap.Config.ARGB_8888, false) ?: return Color.Transparent
+    val small = Bitmap.createScaledBitmap(software, 8, 8, true)
+    val pixels = IntArray(64).also { small.getPixels(it, 0, 8, 0, 0, 8, 8) }
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV(
+        pixels.sumOf { android.graphics.Color.red(it) } / 64,
+        pixels.sumOf { android.graphics.Color.green(it) } / 64,
+        pixels.sumOf { android.graphics.Color.blue(it) } / 64,
+        hsv,
+    )
+    hsv[2] = hsv[2].coerceAtLeast(0.7f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
 
 @Composable
 private fun ControlPill(

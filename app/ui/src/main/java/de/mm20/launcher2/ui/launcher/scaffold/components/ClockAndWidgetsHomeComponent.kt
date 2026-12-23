@@ -103,6 +103,11 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             }
         }
 
+        // A lock kept from before a restart belongs to an edit mode that is gone
+        LaunchedEffect(state) {
+            if (!editMode && !state.isSettledOnSecondaryPage) state.unlock()
+        }
+
         HomePages(
             modifier = modifier,
             insets = insets,
@@ -120,14 +125,11 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             onPageChange = {
                 // Page 1 slides the search bar away while scrolling; the other pages do not scroll,
                 // so it would stay away there
-                if (it != currentPage) scope.launch {
-                    // The lyrics page has no search bar
-                    if (it < 0) state.lock(hideSearchBar = true)
-                    else if (currentPage < 0) state.unlock()
-                    state.resetSearchBarOffset()
-                }
+                if (it != currentPage) scope.launch { state.resetSearchBarOffset() }
                 currentPage = it
             },
+            // The lyrics page has no search bar: it slides away with the swipe
+            onLyricsShown = { state.homeSearchBarPush = it },
             onDragFromAppList = {
                 scope.launch {
                     state.navigateBack()

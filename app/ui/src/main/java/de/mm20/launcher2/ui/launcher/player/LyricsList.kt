@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.player
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -64,6 +66,9 @@ import kotlin.math.sin
 /** How long the list stays where the user has scrolled to */
 private const val ScrollPause = 4000L
 private const val DimAlpha = 0.5f
+
+/** Size of the lines around the current one, in the centred layout */
+private const val CenteredScale = 0.75f
 
 /**
  * Lyrics that follow [position]. The current line stays at [focus], a fraction of the height.
@@ -180,10 +185,11 @@ private fun LyricsLine(
         when {
             centered -> when {
                 isActive || distance == 0 -> 1f
-                distance == 1 -> 0.85f
-                distance == 2 -> 0.6f
-                distance == 3 -> 0.4f
-                else -> 0.25f
+                distance == 1 -> 1f
+                distance == 2 -> 0.75f
+                distance == 3 -> 0.5f
+                distance == 4 -> 0.28f
+                else -> 0f
             }
             distance <= 1 -> 1f
             else -> (1f - (distance - 1) * 0.14f).coerceAtLeast(0.45f)
@@ -198,20 +204,30 @@ private fun LyricsLine(
         else ((distance - 1) * 0.9f).coerceIn(0f, 3.6f),
         tween(500), label = "blur",
     )
-    // Centred: the current line large, the others about two thirds of its size
-    val style = if (centered && isSynced) {
-        val scale = 0.64f + 0.36f * activeness
-        style.copy(fontSize = style.fontSize * scale, lineHeight = style.lineHeight * scale)
-    } else style
     val alignEnd = line.isSecondSinger && !centered
     val glowStrength = LocalLyricsStyle.current.glow
     Box(
         modifier = modifier
             .fillMaxWidth()
+            // Centred: the current line large, the others smaller and closer together. Scaled
+            // instead of set in another size, so that no line wraps differently as it grows.
+            .then(
+                if (!centered || !isSynced) Modifier else Modifier.layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val scale = CenteredScale + (1f - CenteredScale) * activeness
+                    val height = (placeable.height * scale).roundToInt()
+                    layout(placeable.width, height) {
+                        placeable.placeWithLayer(0, (height - placeable.height) / 2) {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                    }
+                }
+            )
             .graphicsLayer {
                 alpha = visibility
                 val scale = 0.96f + 0.04f * activeness
-                if (isSynced) {
+                if (isSynced && !centered) {
                     scaleX = scale
                     scaleY = scale
                 }
@@ -222,7 +238,8 @@ private fun LyricsLine(
             ),
         contentAlignment = if (centered) Alignment.Center else if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        val clickModifier = if (onClick != null) {
+        // Centred lines further away are not visible
+        val clickModifier = if (onClick != null && (!centered || distance <= 4)) {
             Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(

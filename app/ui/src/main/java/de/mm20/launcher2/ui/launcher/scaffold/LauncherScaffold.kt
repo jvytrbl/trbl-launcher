@@ -337,6 +337,20 @@ internal class LauncherScaffoldState(
         }
         base + if (currentAnimation == ScaffoldAnimation.Rubberband && !isOpeningSearch) currentOffset.y else 0f
     }
+    /**
+     * How far the home component has pushed the search bar off the screen, 0 to 1. Only moves the
+     * bar: the space kept for it, the gestures and the other pages are not affected.
+     */
+    var homeSearchBarPush by mutableFloatStateOf(0f)
+
+    /** Where the search bar is drawn, including [homeSearchBarPush] */
+    val visibleSearchBarOffset: Float
+        get() {
+            val push = homeSearchBarPush * (1f - currentProgress.coerceIn(0f, 1f)) * maxSearchBarOffset
+            return currentSearchBarOffset +
+                    if (config.searchBarPosition == SearchBarPosition.Bottom) push else -push
+        }
+
     private var homePageSearchBarOffset by mutableFloatStateOf(0f)
     private var secondaryPageSearchBarOffset by mutableFloatStateOf(0f)
 
@@ -1471,7 +1485,7 @@ internal fun LauncherScaffold(
                             if (config.searchBarPosition == SearchBarPosition.Top) Alignment.TopCenter
                             else Alignment.BottomCenter
                         ),
-                    searchBarOffset = { state.currentSearchBarOffset.roundToInt() },
+                    searchBarOffset = { state.visibleSearchBarOffset.roundToInt() },
                     style = config.searchBarStyle,
                     focused = state.isSearchBarFocused,
                     actions = searchActions,
