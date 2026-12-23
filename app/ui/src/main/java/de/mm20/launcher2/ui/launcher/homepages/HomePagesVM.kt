@@ -31,6 +31,7 @@ import android.appwidget.AppWidgetHost
 import de.mm20.launcher2.widgets.AppWidget
 import de.mm20.launcher2.widgets.Widget
 import java.util.UUID
+import de.mm20.launcher2.preferences.ui.UiSettings
 
 class HomePagesVM : ViewModel(), KoinComponent {
     private val searchService: SearchService by inject()
@@ -39,10 +40,12 @@ class HomePagesVM : ViewModel(), KoinComponent {
     private val context: Context by inject()
     private val widgetRepository: WidgetRepository by inject()
     private val notificationRepository: NotificationRepository by inject()
+    private val uiSettings: UiSettings by inject()
 
     init {
         HomeLayoutStore.init(context)
         removeFavoritesWidgetOnce()
+        turnOffChargingAnimationOnce()
         viewModelScope.launch {
             notificationRepository.notifications.collect { PerformanceMonitor.onNotificationsChanged() }
         }
@@ -52,6 +55,14 @@ class HomePagesVM : ViewModel(), KoinComponent {
      * The dock and the app pages show the favourite apps, so the favourites widget on the clock
      * page only repeats them. It is removed once; it can be added again from Edit widgets.
      */
+    /** The charging animation redraws the home screen all the time while charging; it can be turned on again in Settings */
+    private fun turnOffChargingAnimationOnce() {
+        val preferences = context.getSharedPreferences("home_pages", Context.MODE_PRIVATE)
+        if (preferences.getBoolean(KEY_CHARGING_OFF, false)) return
+        uiSettings.setChargingAnimation(false)
+        preferences.edit { putBoolean(KEY_CHARGING_OFF, true) }
+    }
+
     private fun removeFavoritesWidgetOnce() {
         val preferences = context.getSharedPreferences("home_pages", Context.MODE_PRIVATE)
         if (preferences.getBoolean(KEY_FAVORITES_REMOVED, false)) return
@@ -151,6 +162,7 @@ class HomePagesVM : ViewModel(), KoinComponent {
 
     private companion object {
         const val KEY_FAVORITES_REMOVED = "favorites_widget_removed"
+        const val KEY_CHARGING_OFF = "charging_animation_off"
 
         /** Parent of the widgets on the app pages in the widget repository, apart from page 1's */
         val HomePagesWidgetParent: UUID = UUID.fromString("7a1b5e10-0000-4000-8000-00000000a9e5")

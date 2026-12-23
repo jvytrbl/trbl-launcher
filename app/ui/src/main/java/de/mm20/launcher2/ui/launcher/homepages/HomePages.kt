@@ -143,6 +143,9 @@ private val FadeHeight = 28.dp
 
 /** Icon, label and a 26 dp gap, as in the mockup */
 private val RowHeight = 108.dp
+
+/** Rows grow to fill the page down to the dots, up to this */
+private val RowMaxHeight = 124.dp
 private const val EdgeDelay = 420L
 
 /** Where a dragged item can be dropped, besides a cell or the dock */
@@ -240,6 +243,7 @@ internal fun HomePages(
 
     var editMode by remember { mutableStateOf(false) }
     var pickWidget by remember { mutableStateOf(false) }
+    val hasMusic = rememberHasMusic()
     val widgets by viewModel.widgets.collectAsStateWithLifecycle()
     viewModel.appWidgetHost = LocalAppWidgetHost.current
     var openFolder by remember { mutableStateOf<HomeSlot?>(null) }
@@ -534,7 +538,7 @@ internal fun HomePages(
                     onOpenFolder = { openFolder = it },
                     widgets = widgets,
                     topPadding = insets.calculateTopPadding() + if (editMode) 56.dp else 16.dp,
-                    bottomPadding = reserved,
+                    bottomPadding = reserved + if (hasMusic) MiniBarSpace else 0.dp,
                 )
             }
         }
@@ -560,6 +564,14 @@ internal fun HomePages(
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // On the app pages only: page 1 has the music widget
+            val barShown = dockShown(pager.currentPage, pager.currentPageOffsetFraction)
+            if (hasMusic && !editMode && barShown > 0.01f) {
+                MiniMusicBar(Modifier.graphicsLayer { alpha = barShown })
+                Spacer(Modifier.height(MiniBarSpace - 52.dp))
+            } else if (hasMusic) {
+                Spacer(Modifier.height(MiniBarSpace))
+            }
             Box(Modifier.height(DotsHeight), contentAlignment = Alignment.Center) {
                 if (editMode && !drag.isActive) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -789,8 +801,8 @@ private fun AppPage(
             .padding(top = top, bottom = bottomPadding, start = 10.dp, end = 10.dp)
     ) {
         val cellWidth = maxWidth / HomeColumns
-        // Rows stay close together from the top, as in the mockup, and only shrink on short screens
-        val cellHeight = minOf(RowHeight, maxHeight / HomeRows)
+        // Rows share the height down to the dots (or the music bar), so no empty band is left
+        val cellHeight = minOf(RowMaxHeight, maxHeight / HomeRows)
         Column(Modifier.onGloballyPositioned { c -> geometry.place(c)?.let { geometry.grids[page] = it } }) {
             for (row in 0 until HomeRows) {
                 Row {
@@ -886,6 +898,7 @@ private fun PageWidget(
                     modifier = Modifier.fillMaxWidth(),
                     onWidgetUpdate = { viewModel.updateWidget(it) },
                     onWidgetRemove = { viewModel.removeWidget(placed.id) },
+                    card = false,
                 )
             }
         }
@@ -1214,7 +1227,7 @@ private fun Label(text: String) {
 }
 
 @Composable
-private fun glassModifier(shape: RoundedCornerShape): Modifier {
+internal fun glassModifier(shape: RoundedCornerShape): Modifier {
     val wallpaper = LocalGlassWallpaper.current
     return if (wallpaper != null) {
         Modifier.glass(

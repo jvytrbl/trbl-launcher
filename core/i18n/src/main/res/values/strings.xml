@@ -1099,6 +1099,9 @@
     <string name="home_already_added">Already on your home pages</string>
     <string name="home_folder_name">Folder name</string>
     <string name="home_widgets">Widgets</string>
+    <string name="home_music_play">Play</string>
+    <string name="home_music_pause">Pause</string>
+    <string name="home_music_next">Next song</string>
     <string name="home_resize_widget">Resize widget</string>
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_settings_summary">Smoothness and memory report, to send when the launcher feels slow</string>

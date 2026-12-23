@@ -56,7 +56,9 @@ fun WidgetItem(
     onWidgetUpdate: (widget: Widget) -> Unit = {},
     onWidgetRemove: () -> Unit = {},
     draggableState: DraggableState = rememberDraggableState {},
-    onDragStopped: () -> Unit = {}
+    onDragStopped: () -> Unit = {},
+    /** False to show the widget straight on the wallpaper, without its card */
+    card: Boolean = true,
 ) {
     val context = LocalContext.current
 
@@ -66,15 +68,15 @@ fun WidgetItem(
     val elevation by animateDpAsState(if (isDragged) 8.dp else 0.dp)
 
     val backgroundOpacity by animateFloatAsState(
-        if (widget is AppWidget && !widget.config.background && !editMode) 0f else MaterialTheme.transparency.surface,
+        if (!card || widget is AppWidget && !widget.config.background && !editMode) 0f else MaterialTheme.transparency.surface,
         label = "widgetCardBackgroundOpacity",
     )
 
     LauncherCard(
         modifier = modifier.zIndex(if (isDragged) 1f else 0f),
-        elevation = elevation,
+        elevation = if (card) elevation else 0.dp,
         backgroundOpacity = backgroundOpacity,
-        glass = widget !is AppWidget || widget.config.background || editMode,
+        glass = card && (widget !is AppWidget || widget.config.background || editMode),
     ) {
         Column {
             AnimatedVisibility(editMode) {
