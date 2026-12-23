@@ -185,7 +185,8 @@ internal fun PlayerPage(onClose: () -> Unit) {
         val current = clock ?: return@LaunchedEffect
         position = current.currentPosition()
         while (current.speed != 0f) {
-            withFrameNanos { position = current.currentPosition() }
+            followFrame()
+            position = current.currentPosition()
         }
     }
 

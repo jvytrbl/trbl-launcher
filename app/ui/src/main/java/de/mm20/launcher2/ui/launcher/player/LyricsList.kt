@@ -82,6 +82,8 @@ internal fun LyricsList(
     bottomPadding: Dp = 0.dp,
     userScrollEnabled: Boolean = true,
     onLineClick: ((Lyrics.Line) -> Unit)? = null,
+    /** Centred lines; the current one at [fontSize], the others smaller and fainter with distance */
+    centered: Boolean = false,
 ) {
     BoxWithConstraints(modifier) {
         val currentPosition by rememberUpdatedState(position)
@@ -153,6 +155,7 @@ internal fun LyricsList(
                     textMeasurer = textMeasurer,
                     onClick = onLineClick?.takeIf { lyrics.isSynced }?.let { { it(line) } },
                     modifier = Modifier.padding(horizontal = horizontalPadding),
+                    centered = centered,
                 )
             }
         }
@@ -170,18 +173,37 @@ private fun LyricsLine(
     textMeasurer: TextMeasurer,
     onClick: (() -> Unit)?,
     modifier: Modifier,
+    centered: Boolean = false,
 ) {
     val activeness by animateFloatAsState(if (isActive) 1f else 0f, tween(350), label = "active")
     val visibility by animateFloatAsState(
-        if (distance <= 1) 1f else (1f - (distance - 1) * 0.14f).coerceAtLeast(0.45f),
+        when {
+            centered -> when {
+                isActive || distance == 0 -> 1f
+                distance == 1 -> 0.85f
+                distance == 2 -> 0.6f
+                distance == 3 -> 0.4f
+                else -> 0.25f
+            }
+            distance <= 1 -> 1f
+            else -> (1f - (distance - 1) * 0.14f).coerceAtLeast(0.45f)
+        },
         tween(500), label = "visibility",
     )
     // Blur is not available before Android 12
     val blur by animateFloatAsState(
-        if (Build.VERSION.SDK_INT < 31) 0f else ((distance - 1) * 0.9f).coerceIn(0f, 3.6f),
+        if (Build.VERSION.SDK_INT < 31) 0f
+        // Many blurred lines cost a lot to draw: the centred lines only fade
+        else if (centered) 0f
+        else ((distance - 1) * 0.9f).coerceIn(0f, 3.6f),
         tween(500), label = "blur",
     )
-    val alignEnd = line.isSecondSinger
+    // Centred: the current line large, the others about two thirds of its size
+    val style = if (centered && isSynced) {
+        val scale = 0.64f + 0.36f * activeness
+        style.copy(fontSize = style.fontSize * scale, lineHeight = style.lineHeight * scale)
+    } else style
+    val alignEnd = line.isSecondSinger && !centered
     val glowStrength = LocalLyricsStyle.current.glow
     Box(
         modifier = modifier
@@ -193,12 +215,12 @@ private fun LyricsLine(
                     scaleX = scale
                     scaleY = scale
                 }
-                transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0.5f)
+                transformOrigin = TransformOrigin(if (centered) 0.5f else if (alignEnd) 1f else 0f, 0.5f)
             }
             .then(
                 if (blur > 0.1f) Modifier.blur(blur.dp, BlurredEdgeTreatment.Unbounded) else Modifier
             ),
-        contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart,
+        contentAlignment = if (centered) Alignment.Center else if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         val clickModifier = if (onClick != null) {
             Modifier
@@ -227,7 +249,7 @@ private fun LyricsLine(
             text = line.text,
             color = Color.Transparent,
             style = style,
-            textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+            textAlign = if (centered) TextAlign.Center else if (alignEnd) TextAlign.End else TextAlign.Start,
             onTextLayout = { layout = it },
             // Drawn outside of the click area, which would cut off the glow
             modifier = Modifier.drawWithContent {
@@ -382,4 +404,13 @@ private fun InterludeDots(
                 }
             }
     )
+}
+
+/**
+ * Waits for the next moment to move the lyrics: about 40 times a second, enough for the
+ * word glow, instead of every refresh of the screen.
+ */
+internal suspend fun followFrame() {
+    kotlinx.coroutines.delay(24)
+    androidx.compose.runtime.withFrameNanos { }
 }

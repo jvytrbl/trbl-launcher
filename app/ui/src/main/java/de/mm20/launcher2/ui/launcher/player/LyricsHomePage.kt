@@ -1,12 +1,30 @@
 package de.mm20.launcher2.ui.launcher.player
 
+import android.os.Build
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -18,10 +36,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,28 +55,33 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.mm20.launcher2.music.PlaybackClock
 import de.mm20.launcher2.music.PlaybackState
+import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.widgets.music.MusicWidgetVM
 
 /**
- * The lyrics page left of page 1, there while music plays or is paused: the song's lyrics on
- * its flowing cover colours. [bottomBar] goes at the bottom, above [bottomPadding].
+ * The lyrics page left of page 1, there while music plays or is paused: the song's lyrics
+ * centred on its flowing cover colours, the current line large with the ones around it
+ * smaller and fainter, and one slim pill of controls at the bottom.
  * @param active false while the page is off screen, so that nothing moves or redraws then
+ * @param bottomPadding room kept free at the bottom, for the page dots
  */
 @Composable
 internal fun LyricsHomePage(
     active: Boolean,
-    topPadding: Dp,
     bottomPadding: Dp,
-    bottomBar: @Composable () -> Unit,
 ) {
     val controls: MusicWidgetVM = viewModel()
     val viewModel: PlayerVM = viewModel()
     val context = LocalContext.current
+    val title by controls.title.collectAsStateWithLifecycle(null)
+    val artist by controls.artist.collectAsStateWithLifecycle(null)
     val albumArt by controls.albumArt.collectAsStateWithLifecycle(null)
+    val duration by controls.duration.collectAsStateWithLifecycle(null)
     val playbackState by controls.playbackState.collectAsStateWithLifecycle(PlaybackState.Stopped)
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val styleStore = remember(context) { LyricsStyleStore.get(context) }
     val style by styleStore.style.collectAsStateWithLifecycle()
+    val cover = remember(albumArt) { albumArt?.asImageBitmap() }
 
     var clock by remember { mutableStateOf<PlaybackClock?>(null) }
     val reportedClock by viewModel.clock.collectAsStateWithLifecycle(null)
@@ -63,9 +94,13 @@ internal fun LyricsHomePage(
         position = current.currentPosition()
         if (!active) return@LaunchedEffect
         while (current.speed != 0f) {
-            withFrameNanos { position = current.currentPosition() }
+            followFrame()
+            position = current.currentPosition()
         }
     }
+
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val playing = playbackState == PlaybackState.Playing
 
     CompositionLocalProvider(LocalContentColor provides Color.White, LocalLyricsStyle provides style) {
         Box(
@@ -73,21 +108,50 @@ internal fun LyricsHomePage(
                 .fillMaxSize()
                 .background(Color(0xFF17171B))
         ) {
-            AmbientBackground(albumArt, isMoving = active && playbackState == PlaybackState.Playing, motion = style.motion)
+            AmbientBackground(albumArt, isMoving = active && playing, motion = style.motion)
+
+            // The cover glows softly behind the current line
+            if (cover != null && Build.VERSION.SDK_INT >= 31) {
+                Image(
+                    cover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(240.dp)
+                        .alpha(0.5f)
+                        .blur(60.dp, BlurredEdgeTreatment.Unbounded)
+                        .clip(RoundedCornerShape(40.dp)),
+                )
+            }
+
+            Text(
+                text = listOfNotNull(title, artist?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = top + 24.dp, start = 32.dp, end = 32.dp),
+            )
+
+            val lyricsTop = top + 56.dp
+            val lyricsBottom = bottomPadding + PillHeight + 24.dp
             when (val state = lyrics) {
                 is LyricsState.Found -> LyricsList(
                     lyrics = state.lyrics,
                     position = { position },
-                    fontSize = 30.sp,
-                    focus = if (state.lyrics.isSynced) 0.36f else 0.2f,
-                    horizontalPadding = 24.dp,
-                    bottomPadding = bottomPadding + 96.dp,
+                    fontSize = 32.sp,
+                    focus = if (state.lyrics.isSynced) 0.5f else 0.1f,
+                    horizontalPadding = 28.dp,
+                    spacing = 14.dp,
                     onLineClick = { controls.seekTo(it.start) },
+                    centered = true,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = topPadding)
-                        .fadeEdges(top = 48.dp, bottom = 0.dp)
-                        .padding(bottom = bottomPadding),
+                        .padding(top = lyricsTop, bottom = lyricsBottom)
+                        .fadeEdges(top = 56.dp, bottom = 56.dp),
                 )
 
                 else -> Box(
@@ -101,11 +165,110 @@ internal fun LyricsHomePage(
                         )
                 ) { LyricsMessage(state) }
             }
+
+            ControlPill(
+                cover = cover,
+                title = title.orEmpty(),
+                progress = duration?.takeIf { it > 0 }?.let { { (position.toFloat() / it).coerceIn(0f, 1f) } },
+                playing = playing,
+                onOpen = { PlayerActivity.open(context) },
+                onPrevious = controls::skipPrevious,
+                onTogglePause = controls::togglePause,
+                onNext = controls::skipNext,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomPadding + 12.dp),
+            )
+        }
+    }
+}
+
+private val PillHeight = 64.dp
+
+@Composable
+private fun ControlPill(
+    cover: androidx.compose.ui.graphics.ImageBitmap?,
+    title: String,
+    progress: (() -> Float)?,
+    playing: Boolean,
+    onOpen: () -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePause: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(PillHeight / 2)
+    Row(
+        modifier
+            .height(PillHeight)
+            .clip(shape)
+            .background(Color(0x6B140C24))
+            .border(1.dp, Color.White.copy(alpha = 0.2f), shape)
+            .padding(start = 8.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // The cover and song open the full player
+        Row(
+            Modifier
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(onClick = onOpen),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Box(
                 Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomPadding)
-            ) { bottomBar() }
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.12f))
+            ) {
+                if (cover != null) Image(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Column(Modifier.width(110.dp)) {
+                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.25f))
+                ) {
+                    if (progress != null) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress())
+                                .background(Color.White)
+                        )
+                    }
+                }
+            }
         }
+        PillButton(R.drawable.skip_previous_24px, stringResource(R.string.home_music_previous), 34.dp, onClick = onPrevious)
+        PillButton(
+            if (playing) R.drawable.pause_24px_filled else R.drawable.play_arrow_24px,
+            stringResource(if (playing) R.string.home_music_pause else R.string.home_music_play),
+            40.dp,
+            filled = true,
+            onClick = onTogglePause,
+        )
+        PillButton(R.drawable.skip_next_24px, stringResource(R.string.home_music_next), 34.dp, onClick = onNext)
+    }
+}
+
+@Composable
+private fun PillButton(icon: Int, label: String, size: Dp, filled: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .then(if (filled) Modifier.background(Color.White.copy(alpha = 0.16f)) else Modifier)
+            .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+            .clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = label, tint = Color.White, modifier = Modifier.size(size * 0.45f))
     }
 }

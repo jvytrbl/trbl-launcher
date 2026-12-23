@@ -546,9 +546,7 @@ internal fun HomePages(
                 }
                 LyricsHomePage(
                     active = active,
-                    topPadding = insets.calculateTopPadding(),
                     bottomPadding = bottomInset + DotsHeight + 20.dp,
-                    bottomBar = { MiniMusicBar() },
                 )
             } else if (page == 0) {
                 // Ends above the dots and the dock, fading out, so that nothing scrolls behind them

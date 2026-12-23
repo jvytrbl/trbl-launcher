@@ -37,6 +37,10 @@ import de.mm20.launcher2.music.PlaybackState
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.player.PlayerActivity
 import org.koin.compose.koinInject
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 
 /** Height of the mini music bar, with its gap to the page dots */
 internal val MiniBarSpace = 64.dp
@@ -47,7 +51,17 @@ internal fun rememberHasMusic(): Boolean {
     val musicService: MusicService = koinInject()
     val title by musicService.title.collectAsStateWithLifecycle(initialValue = null)
     val state by musicService.playbackState.collectAsStateWithLifecycle(initialValue = PlaybackState.Stopped)
-    return title != null && state != PlaybackState.Stopped
+    val playing = title != null && state != PlaybackState.Stopped
+    // Between two songs players report no song for a moment: only gone when gone for a while
+    var shown by remember { mutableStateOf(playing) }
+    LaunchedEffect(playing) {
+        if (playing) shown = true
+        else {
+            delay(4000)
+            shown = false
+        }
+    }
+    return shown
 }
 
 /**
@@ -55,7 +69,11 @@ internal fun rememberHasMusic(): Boolean {
  * A tap opens the music player.
  */
 @Composable
-internal fun MiniMusicBar(modifier: Modifier = Modifier) {
+internal fun MiniMusicBar(
+    modifier: Modifier = Modifier,
+    /** False on the lyrics page, whose background is not the wallpaper: a plain see-through bar then */
+    onWallpaper: Boolean = true,
+) {
     val musicService: MusicService = koinInject()
     val context = LocalContext.current
     val title by musicService.title.collectAsStateWithLifecycle(initialValue = null)
@@ -71,7 +89,7 @@ internal fun MiniMusicBar(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(52.dp)
             .clip(shape)
-            .then(glassModifier(shape))
+            .then(if (onWallpaper) glassModifier(shape) else Modifier.background(Color.White.copy(alpha = 0.12f)))
             .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
             .clickable { PlayerActivity.open(context) }
             .padding(horizontal = 8.dp),

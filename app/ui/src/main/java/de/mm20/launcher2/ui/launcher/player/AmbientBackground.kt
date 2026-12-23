@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import kotlin.math.pow
+import kotlinx.coroutines.delay
 
 /**
  * The colors of the cover, flowing slowly while [isMoving]. Dark enough for white text.
@@ -78,9 +79,10 @@ private suspend fun flow(isMoving: Boolean, speed: FloatArray, advance: (Float) 
     val target = if (isMoving) 1f else 0f
     var last = withFrameNanos { it }
     while (isMoving || speed[0] > 0.01f) {
+        // Waits instead of waking on every refresh of the screen, 90 or 120 times a second
+        delay((FrameTime * 1000).toLong())
         val now = withFrameNanos { it }
         val seconds = (now - last) / 1e9f
-        if (seconds < FrameTime) continue
         last = now
         speed[0] += (target - speed[0]) * (seconds * 2f).coerceAtMost(1f)
         advance(seconds.coerceAtMost(0.1f) * speed[0])
