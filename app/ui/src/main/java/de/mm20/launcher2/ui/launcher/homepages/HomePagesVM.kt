@@ -1,6 +1,10 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
 import android.content.Context
+import androidx.core.content.edit
+import de.mm20.launcher2.preferences.WidgetScreenTarget
+import de.mm20.launcher2.widgets.AppsWidget
+import de.mm20.launcher2.widgets.WidgetRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.mm20.launcher2.search.Application
@@ -12,6 +16,7 @@ import de.mm20.launcher2.services.favorites.FavoritesService
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -23,9 +28,26 @@ class HomePagesVM : ViewModel(), KoinComponent {
     private val searchableRepository: SavableSearchableRepository by inject()
     private val favoritesService: FavoritesService by inject()
     private val context: Context by inject()
+    private val widgetRepository: WidgetRepository by inject()
 
     init {
         HomeLayoutStore.init(context)
+        removeFavoritesWidgetOnce()
+    }
+
+    /**
+     * The dock and the app pages show the favourite apps, so the favourites widget on the clock
+     * page only repeats them. It is removed once; it can be added again from Edit widgets.
+     */
+    private fun removeFavoritesWidgetOnce() {
+        val preferences = context.getSharedPreferences("home_pages", Context.MODE_PRIVATE)
+        if (preferences.getBoolean(KEY_FAVORITES_REMOVED, false)) return
+        viewModelScope.launch {
+            widgetRepository.get(parent = WidgetScreenTarget.Default.id).first()
+                .filterIsInstance<AppsWidget>()
+                .forEach { widgetRepository.delete(it) }
+            preferences.edit { putBoolean(KEY_FAVORITES_REMOVED, true) }
+        }
     }
 
     private val allApps = searchService.getAllApps()
@@ -66,7 +88,17 @@ class HomePagesVM : ViewModel(), KoinComponent {
     }
 
     fun move(from: HomeSlot, to: HomeSlot) = HomeLayoutStore.update { it.move(from, to) }
+    fun place(key: String, to: HomeSlot) = HomeLayoutStore.update { it.place(HomeItem.App(key), to) }
+    fun moveOutOfFolder(folder: HomeSlot, key: String, to: HomeSlot) =
+        HomeLayoutStore.update { it.moveOutOfFolder(folder, key, to) }
+    fun removeFromFolder(folder: HomeSlot, key: String) =
+        HomeLayoutStore.update { it.removeFromFolder(folder, key) }
+    fun renameFolder(slot: HomeSlot, name: String) = HomeLayoutStore.update { it.renameFolder(slot, name) }
     fun remove(slot: HomeSlot) = HomeLayoutStore.update { it.remove(slot) }
     fun addPage() = HomeLayoutStore.update { it.addPage() }
     fun removeEmptyPages() = HomeLayoutStore.update { it.withoutEmptyPages() }
+
+    private companion object {
+        const val KEY_FAVORITES_REMOVED = "favorites_widget_removed"
+    }
 }

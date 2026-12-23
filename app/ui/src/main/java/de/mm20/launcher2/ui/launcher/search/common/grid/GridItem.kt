@@ -7,6 +7,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import de.mm20.launcher2.ui.launcher.homepages.HomeDragBus
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -109,10 +112,14 @@ fun GridItem(
         if (showPopup) viewModel.requestUpdatedSearchable(context)
     }
 
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val dragThreshold = 24.dp.toPixels()
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(4.dp)
+            .onGloballyPositioned { coordinates = it }
             .combinedClickable(
                 onClick = {
                     if (!launchOnPress || !viewModel.launch(context, bounds)) {
@@ -125,6 +132,29 @@ fun GridItem(
                 },
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
+            )
+            // Before the click handling in the order of touch events, which ends its long press
+            .then(
+                // Hold and drag an app to put it on a home page. Without moving, the menu opens.
+                if (item !is Application) Modifier else Modifier.pointerInput(item.key) {
+                    var moved = 0f
+                    var dragging = false
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { moved = 0f; dragging = false },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            val position = coordinates?.takeIf { it.isAttached }
+                                ?.localToWindow(change.position) ?: return@detectDragGesturesAfterLongPress
+                            moved += amount.getDistance()
+                            // From here on, the activity follows the finger
+                            if (!dragging && moved > dragThreshold) {
+                                dragging = true
+                                showPopup = false
+                                HomeDragBus.start(item.key, position)
+                            }
+                        },
+                    )
+                }
             ) then if (!showLabels) Modifier.padding(vertical = 4.dp) else Modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

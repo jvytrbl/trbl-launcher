@@ -35,7 +35,7 @@ object HomeLayoutStore {
         file = f
         scope.launch {
             mutex.withLock {
-                _layout.value = read(f) ?: HomeLayout()
+                _layout.value = (read(f) ?: HomeLayout()).withGridSize()
             }
         }
     }

@@ -2,6 +2,7 @@ package de.mm20.launcher2.ui.launcher
 
 import android.app.WallpaperManager
 import android.content.Intent
+import android.view.MotionEvent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -48,6 +50,8 @@ import de.mm20.launcher2.ui.base.BaseActivity
 import de.mm20.launcher2.ui.base.ProvideCompositionLocals
 import de.mm20.launcher2.ui.component.NavBarEffects
 import de.mm20.launcher2.ui.glass.GlassWallpaperLayer
+import de.mm20.launcher2.ui.launcher.homepages.HomeButtonEvents
+import de.mm20.launcher2.ui.launcher.homepages.HomeDragBus
 import de.mm20.launcher2.ui.glass.GlassWallpaperStore
 import de.mm20.launcher2.ui.glass.LocalGlassWallpaper
 import de.mm20.launcher2.ui.ktx.animateTo
@@ -504,6 +508,19 @@ abstract class SharedLauncherActivity(
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         isNewIntent = true
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) HomeButtonEvents.press()
+    }
+
+    /** Follows the finger of a drag that started in the app list, wherever it goes */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (HomeDragBus.isActive) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> HomeDragBus.move(Offset(event.x, event.y), event.eventTime)
+                MotionEvent.ACTION_UP -> HomeDragBus.drop()
+                MotionEvent.ACTION_CANCEL -> HomeDragBus.cancel()
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onPause() {

@@ -3,11 +3,11 @@ package de.mm20.launcher2.ui.launcher.homepages
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Pixel launcher's default grid */
 const val HomeColumns = 4
-const val HomeRows = 5
+const val HomeRows = 6
 const val HomeCells = HomeColumns * HomeRows
 const val DockSize = 5
+const val DefaultFolderName = "Folder"
 
 /** Something placed on an app page or in the dock, referenced by the key of its searchable */
 @Serializable
@@ -59,12 +59,60 @@ data class HomeLayout(
         is HomeSlot.Dock -> copy(dock = dock.mapIndexed { i, c -> if (i == slot.index) item else c })
     }
 
-    /** Moves the item at [from] to [to]. An item that is already there takes its place. */
+    private fun exists(slot: HomeSlot) = when (slot) {
+        is HomeSlot.Cell -> slot.page in pages.indices && slot.index in 0 until HomeCells
+        is HomeSlot.Dock -> slot.index in 0 until DockSize
+    }
+
+    /** Moves the item at [from] to [to]. On another item, the two make a folder. */
     fun move(from: HomeSlot, to: HomeSlot): HomeLayout {
-        if (from == to) return this
+        if (from == to || !exists(to)) return this
         val item = this[from] ?: return this
-        if (to is HomeSlot.Cell && to.page !in pages.indices) return this
-        return with(from, this[to]).with(to, item)
+        return remove(from).place(item, to)
+    }
+
+    /**
+     * Puts [item] at [slot]. If something is there, they join: two apps make a folder named
+     * [DefaultFolderName], and an app dropped on a folder goes into it.
+     */
+    fun place(item: HomeItem, slot: HomeSlot): HomeLayout {
+        if (!exists(slot)) return this
+        val there = this[slot] ?: return with(slot, item)
+        val name = (there as? HomeItem.Folder)?.name ?: (item as? HomeItem.Folder)?.name ?: DefaultFolderName
+        val keys = (there.keys + item.keys).distinct()
+        return with(slot, if (keys.size == 1) HomeItem.App(keys.single()) else HomeItem.Folder(name, keys))
+    }
+
+    /** Takes [key] out of the folder at [folder]. A folder with one app left becomes that app. */
+    fun removeFromFolder(folder: HomeSlot, key: String): HomeLayout {
+        val item = this[folder] as? HomeItem.Folder ?: return this
+        val keys = item.keys - key
+        return with(folder, when (keys.size) {
+            0 -> null
+            1 -> HomeItem.App(keys.single())
+            else -> item.copy(keys = keys)
+        })
+    }
+
+    /** Moves an app out of a folder to [to], or back to the folder's end when [to] is the folder */
+    fun moveOutOfFolder(folder: HomeSlot, key: String, to: HomeSlot): HomeLayout {
+        if (to == folder || !exists(to)) return this
+        return removeFromFolder(folder, key).place(HomeItem.App(key), to)
+    }
+
+    fun renameFolder(slot: HomeSlot, name: String): HomeLayout {
+        val item = this[slot] as? HomeItem.Folder ?: return this
+        return with(slot, item.copy(name = name))
+    }
+
+    /** Pages saved with another grid size, repacked in the same order */
+    fun withGridSize(): HomeLayout {
+        if (pages.all { it.cells.size == HomeCells }) return this
+        val items = pages.flatMap { page -> page.cells.filterNotNull() }
+        val packed = items.chunked(HomeCells).map { chunk ->
+            HomePage(List(HomeCells) { i -> chunk.getOrNull(i) })
+        }
+        return copy(pages = packed.ifEmpty { listOf(HomePage()) })
     }
 
     fun remove(slot: HomeSlot): HomeLayout = with(slot, null)

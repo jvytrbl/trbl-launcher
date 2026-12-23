@@ -10,6 +10,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.mm20.launcher2.preferences.WidgetScreenTarget
@@ -107,18 +110,30 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                 scope.launch { if (on) state.lock(hideSearchBar = true) else state.unlock() }
             },
             onPageChange = { currentPage = it },
-        ) { extraBottom ->
+            onDragFromAppList = {
+                scope.launch {
+                    state.navigateBack()
+                    // Closing the app list shows the search bar again, which would cover Remove
+                    state.lock(hideSearchBar = true)
+                }
+            },
+        ) { cutOff ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState, enabled = !state.isDragged)
                 .padding(horizontal = 8.dp)
                 .padding(top = topPadding)
-                .padding(insets)
-                .padding(bottom = extraBottom),
+                .padding(
+                    top = insets.calculateTopPadding(),
+                    start = insets.calculateStartPadding(LayoutDirection.Ltr),
+                    end = insets.calculateEndPadding(LayoutDirection.Ltr),
+                    // The page already ends above the dock
+                    bottom = 16.dp,
+                ),
         ) {
             val bottomPadding by animateDpAsState(
-                if (fillHeight == true && scrollState.value == 0) insets.calculateBottomPadding()
+                if (fillHeight == true && scrollState.value == 0) 0.dp
                 else 0.dp
             )
 
@@ -128,7 +143,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                     then if (fillHeight == true) {
                         Modifier
                             .padding(bottom = bottomPadding)
-                            .height(state.size.height.toDp() - insets.calculateTopPadding() - insets.calculateBottomPadding() - extraBottom)
+                            .height(state.size.height.toDp() - insets.calculateTopPadding() - cutOff - 16.dp)
                 } else Modifier,
                 editMode = editMode,
                 fillScreenHeight = fillHeight == true,
