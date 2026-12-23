@@ -50,7 +50,7 @@ fun AppWidgetHost(
     borderless: Boolean = false,
     useThemeColors: Boolean = false,
     onLightBackground: Boolean = false,
-    /** Smoky greys instead of the colours of the wallpaper or the theme */
+    /** Smoky greys on glass instead of the widget's dark card */
     smoke: Boolean = false,
     /** Glass behind the widget's card, if it has a see-through one */
     glassCard: Boolean = false,
@@ -68,22 +68,28 @@ fun AppWidgetHost(
         key(widgetId) {
             var hostView by remember { mutableStateOf<View?>(null) }
             var card by remember { mutableStateOf(knownCards[widgetId]) }
-            val showGlass = smoke && glassCard && isAtLeastApiLevel(31)
-            LaunchedEffect(hostView, showGlass, maxWidth, maxHeight) {
+            val showSmoke = smoke && glassCard && isAtLeastApiLevel(33)
+            LaunchedEffect(hostView, showSmoke, maxWidth, maxHeight) {
                 val view = hostView
-                if (!showGlass || view == null) {
+                if (!showSmoke || view == null) {
                     card = null
                     return@LaunchedEffect
                 }
-                // Widgets draw a moment later, and again when their app has sent something new
-                for (wait in listOf(250L, 900L, 3000L, 8000L)) {
+                // Widgets draw a moment later. One that is known already is only checked once.
+                for (wait in if (knownCards[widgetId] != null) listOf(3000L) else listOf(400L, 2500L)) {
                     delay(wait)
                     card = findSmokeCard(view)
                     knownCards[widgetId] = card
                 }
             }
-            val bounds = card
-            if (showGlass && bounds != null) {
+            LaunchedEffect(hostView, card, showSmoke) {
+                val found = card
+                if (isAtLeastApiLevel(33)) {
+                    hostView?.setRenderEffect(if (showSmoke && found != null) smokeEffect(found) else null)
+                }
+            }
+            val bounds = card?.bounds
+            if (showSmoke && bounds != null) {
                 val density = LocalDensity.current
                 val corners = with(density) {
                     LocalContext.current.resources
@@ -111,9 +117,7 @@ fun AppWidgetHost(
                         it.setOnLightBackground(onLightBackground)
                     }
                     if (isAtLeastApiLevel(31)) {
-                        if (smoke) {
-                            it.setColorResources(smokeColorMapping())
-                        } else if (useThemeColors) {
+                        if (useThemeColors) {
                             val colorMapping = getColorMapping(colorScheme)
                             it.setColorResources(colorMapping)
                         } else {
@@ -142,7 +146,7 @@ fun AppWidgetHost(
 }
 
 /** Where the cards of the widgets were last found, so that the glass is there at once next time */
-private val knownCards = mutableMapOf<Int, android.graphics.Rect?>()
+private val knownCards = mutableMapOf<Int, SmokeCard?>()
 
 private fun enableNestedScroll(view: View) {
     if (view is ViewGroup) {

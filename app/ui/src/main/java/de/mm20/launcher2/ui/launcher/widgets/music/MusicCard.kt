@@ -158,7 +158,7 @@ internal fun MusicCard(
                     // A few rounds only: while it moves, the home screen is redrawn for every frame.
                     // The own layer keeps each of those redraws small.
                     val textModifier =
-                        if (isPlaying) Modifier.graphicsLayer().basicMarquee(iterations = 3) else Modifier
+                        if (isPlaying) Modifier.graphicsLayer().basicMarquee(iterations = 1) else Modifier
                     Text(
                         text = title,
                         modifier = textModifier,

@@ -31,6 +31,7 @@ import de.mm20.launcher2.icons.providers.IconProvider
 import de.mm20.launcher2.icons.providers.LegacyCustomIconPackIconProvider
 import de.mm20.launcher2.icons.providers.PlaceholderIconProvider
 import de.mm20.launcher2.icons.providers.SystemIconProvider
+import de.mm20.launcher2.icons.providers.SystemSymbolProvider
 import de.mm20.launcher2.icons.providers.ThemedPlaceholderIconProvider
 import de.mm20.launcher2.icons.providers.getFirstIcon
 import de.mm20.launcher2.icons.transformations.ForceThemedIconTransformation
@@ -194,7 +195,7 @@ class IconService internal constructor(
         providers.add(DynamicClockIconProvider(context, themed))
         providers.add(CalendarIconProvider(context, themed))
         if (!isAtLeastApiLevel(33)) providers.add(CompatIconProvider(context, themed))
-        providers.add(SystemIconProvider(context, themed))
+        providers.add(if (themed) SystemSymbolProvider(context) else SystemIconProvider(context, false))
         providers.add(if (themed) ThemedPlaceholderIconProvider(context) else PlaceholderIconProvider(context))
         return providers
     }

@@ -59,27 +59,34 @@ internal class SymbolTransformation(private val resources: Resources) : Launcher
 
         /** The symbol, white and as opaque as it stands out, or null if there is none */
         fun extractSymbol(pixels: IntArray, size: Int): Bitmap? {
-            val center = (size - 1) / 2f
             // Only the part that a round icon would show; the corners may hold other colours
-            fun radius(i: Int): Float {
-                val x = i % size - center
-                val y = i / size - center
-                return sqrt(x * x + y * y) / (size / 2f)
+            val radii = radii(size)
+            var opaque = 0
+            var total = 0
+            var rimClear = 0
+            var rimCount = 0
+            val rim = IntArray(pixels.size)
+            for (i in pixels.indices) {
+                val alpha = Color.alpha(pixels[i])
+                if (radii[i] < 0.97f) {
+                    total++
+                    if (alpha > 200) opaque++
+                }
+                if (radii[i] in 0.72f..0.95f) {
+                    rim[rimCount++] = pixels[i]
+                    if (alpha < 60) rimClear++
+                }
             }
-
-            val opaque = pixels.indices.count { radius(it) < 0.97f && Color.alpha(pixels[it]) > 200 }
-            val total = pixels.indices.count { radius(it) < 0.97f }
             if (opaque == 0) return null
 
             // A symbol without a background: the shape itself, unless it is a filled plate
-            val rim = pixels.indices.filter { radius(it) in 0.72f..0.95f }
-            val clearRim = rim.count { Color.alpha(pixels[it]) < 60 } / rim.size.toFloat()
+            val clearRim = rimClear / rimCount.toFloat()
             val strengths = FloatArray(pixels.size)
-            val backgroundColor = dominant(if (clearRim > 0.5f) plate(pixels) else rim.map { pixels[it] })
+            val backgroundColor = if (clearRim > 0.5f) dominant(pixels) else dominant(rim.copyOf(rimCount))
             if (backgroundColor != null) {
                 var strongest = 0f
                 for (i in pixels.indices) {
-                    if (clearRim <= 0.5f && radius(i) > 0.93f) continue
+                    if (clearRim <= 0.5f && radii[i] > 0.93f) continue
                     val distance = distance(pixels[i], backgroundColor)
                     strengths[i] = distance * Color.alpha(pixels[i]) / 255f
                     strongest = max(strongest, strengths[i])
@@ -125,23 +132,44 @@ internal class SymbolTransformation(private val resources: Resources) : Launcher
             return result
         }
 
-        private fun plate(pixels: IntArray) = pixels.filter { Color.alpha(it) > 200 }
+        private var radiiCache: FloatArray? = null
+
+        /** Distance of each pixel from the middle, 1 at the edge of a round icon */
+        private fun radii(size: Int): FloatArray {
+            radiiCache?.let { if (it.size == size * size) return it }
+            val center = (size - 1) / 2f
+            return FloatArray(size * size) {
+                val x = it % size - center
+                val y = it / size - center
+                sqrt(x * x + y * y) / (size / 2f)
+            }.also { radiiCache = it }
+        }
 
         /** The colour that most of [colors] have, more or less; null if there is no such colour */
-        private fun dominant(colors: List<Int>): Int? {
-            val visible = colors.filter { Color.alpha(it) > 200 }
-            if (visible.isEmpty()) return null
-            val group = visible.groupBy { (Color.red(it) shr 5 shl 6) or (Color.green(it) shr 5 shl 3) or (Color.blue(it) shr 5) }
-                .values.maxBy { it.size }
-            val color = Color.rgb(
-                group.sumOf { Color.red(it) } / group.size,
-                group.sumOf { Color.green(it) } / group.size,
-                group.sumOf { Color.blue(it) } / group.size,
-            )
+        private fun dominant(colors: IntArray): Int? {
+            val counts = IntArray(512)
+            var visible = 0
+            for (c in colors) if (Color.alpha(c) > 200) {
+                counts[bucket(c)]++
+                visible++
+            }
+            if (visible == 0) return null
+            val largest = counts.indices.maxBy { counts[it] }
+            var r = 0
+            var g = 0
+            var b = 0
+            for (c in colors) if (Color.alpha(c) > 200 && bucket(c) == largest) {
+                r += Color.red(c)
+                g += Color.green(c)
+                b += Color.blue(c)
+            }
+            val color = Color.rgb(r / counts[largest], g / counts[largest], b / counts[largest])
             // Gradients count too, as long as they stay near
-            val near = visible.count { distance(it, color) < 70f }
-            return color.takeIf { near > visible.size * 0.5f }
+            val near = colors.count { Color.alpha(it) > 200 && distance(it, color) < 70f }
+            return color.takeIf { near > visible * 0.5f }
         }
+
+        private fun bucket(c: Int) = (Color.red(c) shr 5 shl 6) or (Color.green(c) shr 5 shl 3) or (Color.blue(c) shr 5)
 
         private fun distance(a: Int, b: Int): Float {
             val r = Color.red(a) - Color.red(b)

@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.diagnostics
 
+import android.os.Looper
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityManager
 import android.app.Activity
@@ -376,6 +377,9 @@ object PerformanceMonitor {
             if (untouchedByScene.isEmpty()) appendLine("- None")
             for ((name, count) in untouchedByScene.entries.sortedByDescending { it.value }) appendLine("- $name: $count")
             appendLine()
+            appendLine("## Main thread while in other apps")
+            awayReport().forEach { appendLine(it) }
+            appendLine()
             appendLine("## Busiest parts (processor time while recording)")
             // Threads with the same name, such as a pool's, are added up
             val byName = threadTimes().entries
@@ -400,5 +404,54 @@ object PerformanceMonitor {
                 )
             }
         }
+    }
+
+    /** What the main thread did while the launcher was not on screen: time and count by kind of work */
+    private val awayWork = HashMap<String, LongArray>()
+    private var awaySince = 0L
+    private var awayTotal = 0L
+    private var workStarted = 0L
+    private var work = ""
+
+    /** Called when the launcher comes on screen or goes; it is only watched while it is away */
+    fun onVisibleChanged(visible: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (visible) {
+            Looper.getMainLooper().setMessageLogging(null)
+            if (awaySince > 0) awayTotal += now - awaySince
+            awaySince = 0
+        } else {
+            awaySince = now
+            workStarted = 0
+            Looper.getMainLooper().setMessageLogging { line ->
+                if (line.startsWith(">")) {
+                    work = line
+                    workStarted = SystemClock.currentThreadTimeMillis()
+                } else if (workStarted > 0) {
+                    val used = SystemClock.currentThreadTimeMillis() - workStarted
+                    if (used > 0) synchronized(awayWork) {
+                        val entry = awayWork.getOrPut(workName(work)) { LongArray(2) }
+                        entry[0] += used
+                        entry[1]++
+                    }
+                }
+            }
+        }
+    }
+
+    /** ">>>>> Dispatching to Handler (a.b.C) {1f} d.e.F$1@2a: 0", without what changes each time */
+    internal fun workName(line: String): String {
+        val handler = line.substringAfter("Handler (", "").substringBefore(")")
+        val callback = line.substringAfter("} ", "").substringBeforeLast(": ").substringBefore("@")
+        val what = line.substringAfterLast(": ", "")
+        fun short(name: String) = name.split('.').takeLast(2).joinToString(".")
+        return short(handler) + if (callback.isNotEmpty() && callback != "null") " / ${short(callback)}" else " #$what"
+    }
+
+    private fun awayReport(): List<String> = synchronized(awayWork) {
+        val minutes = awayTotal / 60_000f
+        if (minutes < 0.2f) return listOf("- Not away long enough yet")
+        listOf("- Away for ${String.format(Locale.US, "%.1f", minutes)} min, main thread busy ${awayWork.values.sumOf { it[0] }} ms") +
+                awayWork.entries.sortedByDescending { it.value[0] }.take(10).map { "- ${it.key}: ${it.value[0]} ms, ${it.value[1]} times" }
     }
 }

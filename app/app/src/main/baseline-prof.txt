@@ -1,0 +1,6 @@
+HSPLde/mm20/launcher2/**->**(**)**
+Lde/mm20/launcher2/**;
+HSPLandroidx/compose/**->**(**)**
+Landroidx/compose/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;

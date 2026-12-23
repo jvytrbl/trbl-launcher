@@ -557,6 +557,16 @@ abstract class SharedLauncherActivity(
         return super.dispatchTouchEvent(event)
     }
 
+    override fun onStart() {
+        super.onStart()
+        PerformanceMonitor.onVisibleChanged(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        PerformanceMonitor.onVisibleChanged(false)
+    }
+
     override fun onPause() {
         super.onPause()
         isNewIntent = false
