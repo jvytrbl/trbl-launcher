@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.component.preferences
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -32,13 +33,19 @@ fun SliderPreference(
     step: Float? = null,
     onValueChanged: (Float) -> Unit,
     enabled: Boolean = true,
-    label: (@Composable (Float) -> Unit)? = null
+    label: (@Composable (Float) -> Unit)? = null,
+    /** Reports each step while the finger moves, not only the last one */
+    live: Boolean = false,
 ) {
     val sliderState = rememberSliderState(
         value = value,
         trackRange = min..max,
         steps = step?.let { ((max - min) / it).toInt() - 1 } ?: 0,
     )
+    // Changed from elsewhere, such as by a reset
+    LaunchedEffect(value) {
+        if (sliderState.value != value) sliderState.value = value
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -83,6 +90,7 @@ fun SliderPreference(
                     state = sliderState,
                     onValueChange = {
                         sliderState.value = it
+                        if (live) onValueChanged(sliderState.value)
                     },
                     onValueChangeFinished = {
                         onValueChanged(sliderState.value)
@@ -118,7 +126,8 @@ fun SliderPreference(
     step: Int = 1,
     onValueChanged: (Int) -> Unit,
     enabled: Boolean = true,
-    label: (@Composable (Int) -> Unit)? = null
+    label: (@Composable (Int) -> Unit)? = null,
+    live: Boolean = false,
 ) {
     SliderPreference(
         title = title,
@@ -128,6 +137,7 @@ fun SliderPreference(
         min = min.toFloat(),
         max = max.toFloat(),
         step = step.toFloat(),
+        live = live,
         onValueChanged = {
             onValueChanged(it.roundToInt())
         },

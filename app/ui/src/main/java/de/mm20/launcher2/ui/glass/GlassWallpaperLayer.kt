@@ -1,6 +1,5 @@
 package de.mm20.launcher2.ui.glass
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,9 +40,7 @@ fun GlassWallpaperLayer(
     val sigma = with(LocalDensity.current) { blurRadius.toPx() / 2f }
     val blurred by produceState<ImageBitmap?>(null, wallpaper, sigma) {
         value = if (sigma <= 0f) null else withContext(Dispatchers.Default) {
-            val image = wallpaper.image
-            val readable = if (image.config == Bitmap.Config.HARDWARE) image.copy(Bitmap.Config.ARGB_8888, false) else image
-            blurForScreen(readable, sigma).asImageBitmap()
+            blurForScreen(readable(wallpaper.image), sigma).asImageBitmap()
         }
     }
     Canvas(modifier) {

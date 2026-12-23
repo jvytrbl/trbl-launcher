@@ -1,6 +1,6 @@
-# trbl-launcher
+# Orbl
 
-A personal Android launcher with a smoky, liquid-glass look, built on top of
+**Orb**it + tr**bl**: a personal Android launcher with a smoky, liquid-glass look, built on top of
 [Kvaesitso](https://github.com/MM2-0/Kvaesitso). It adds home pages, a music experience with synced
 lyrics, and a calmer, minimal style, and leaves out what a personal launcher does not need.
 
@@ -52,6 +52,8 @@ apps' own colours. Turn it off under Settings → Home screen → Home page icon
 
 ### Glass and wallpaper
 - Glass cards and dock that blur the wallpaper behind them.
+- **Your glass:** sliders for smoke, blur and colour tint, with a live preview, under Settings → Home
+  screen → Wallpaper.
 - The wallpaper is picked with the launcher's own picker and cropper (search bar menu →
   Wallpaper). The launcher tells you if the wallpaper was changed somewhere else.
 
@@ -74,7 +76,7 @@ text report.
 ## Installation
 
 Download the APK and open it on your phone. Android asks you to allow installs from that app the
-first time. Then set trbl-launcher as your home app (Settings → Apps → Default apps → Home app).
+first time. Then set Orbl as your home app (Settings → Apps → Default apps → Home app).
 
 The app id is `com.jvytrbl.launcher.release`, so it installs next to Kvaesitso, not over it.
 
@@ -101,7 +103,7 @@ This software is free software licensed under the GNU General Public License 3.0
 ```
 
 Copyright (C) 2021–2026 MM2-0 and the Kvaesitso contributors
-Modifications copyright (C) 2026 the trbl-launcher contributors
+Modifications copyright (C) 2026 the Orbl contributors
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by

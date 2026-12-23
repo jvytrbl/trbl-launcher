@@ -221,6 +221,9 @@ fun HomescreenSettingsScreen() {
                     enabled = hasGlassPicture,
                     onValueChanged = { viewModel.setGlassEnabled(context, it) },
                 )
+                AnimatedVisibility(glassWallpaper != null) {
+                    glassWallpaper?.let { GlassStyleSettings(it) }
+                }
                 SwitchPreference(
                     title = stringResource(R.string.preference_dim_wallpaper),
                     summary = stringResource(R.string.preference_dim_wallpaper_summary),

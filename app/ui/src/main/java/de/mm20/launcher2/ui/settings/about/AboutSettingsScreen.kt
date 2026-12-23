@@ -80,51 +80,49 @@ fun AboutSettingsScreen() {
             }
         }
         item {
-            PreferenceCategory(title = stringResource(id = R.string.preference_category_donate)) {
+            PreferenceCategory(title = stringResource(id = R.string.preference_category_links)) {
+                Preference(
+                    icon = R.drawable.github,
+                    title = stringResource(R.string.about_code),
+                    summary = "github.com/jvytrbl/trbl-launcher",
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW).apply { data = "https://github.com/jvytrbl/trbl-launcher".toUri() })
+                    }
+                )
+                Preference(
+                    icon = R.drawable.github,
+                    title = stringResource(R.string.about_based_on),
+                    summary = stringResource(R.string.about_based_on_summary),
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW).apply { data = "https://github.com/MM2-0/Kvaesitso".toUri() })
+                    }
+                )
                 Preference(
                     icon = R.drawable.favorite_24px,
                     title = "GitHub Sponsors",
                     summary = "github.com/sponsors/MM2-0",
                     onClick = {
-
-                        context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                            data = "https://github.com/sponsors/MM2-0".toUri()
-                        })
+                        context.startActivity(Intent(Intent.ACTION_VIEW).apply { data = "https://github.com/sponsors/MM2-0".toUri() })
                     }
                 )
             }
         }
         item {
-            PreferenceCategory(title = stringResource(id = R.string.preference_category_links)) {
+            PreferenceCategory(title = stringResource(R.string.about_lyrics)) {
                 Preference(
-                    icon = R.drawable.github,
-                    title = "GitHub",
-                    summary = "github.com/MM2-0/Kvaesitso",
+                    icon = R.drawable.music_note_24px,
+                    title = "LRCLIB",
+                    summary = stringResource(R.string.about_lrclib),
                     onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                            data = "https://github.com/MM2-0/Kvaesitso".toUri()
-                        })
+                        context.startActivity(Intent(Intent.ACTION_VIEW).apply { data = "https://lrclib.net".toUri() })
                     }
                 )
                 Preference(
-                    icon = R.drawable.telegram,
-                    title = stringResource(id = R.string.preference_about_telegram),
-                    summary = "t.me/Kvaesitso",
+                    icon = R.drawable.music_note_24px,
+                    title = "Better Lyrics",
+                    summary = stringResource(R.string.about_better_lyrics),
                     onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                            data = "https://t.me/Kvaesitso".toUri()
-                        })
-                    }
-                )
-                Preference(
-                    icon = R.drawable.fdroid,
-                    title = stringResource(id = R.string.preference_about_fdroid),
-                    summary = "fdroid.mm20.de",
-                    onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                            data =
-                                "https://fdroid.mm20.de".toUri()
-                        })
+                        context.startActivity(Intent(Intent.ACTION_VIEW).apply { data = "https://docs.betterlyrics.org".toUri() })
                     }
                 )
             }

@@ -67,6 +67,7 @@ fun SearchColumn(
     reverse: Boolean = false,
     userScrollEnabled: Boolean = true,
     onHideKeyboard: () -> Unit = {},
+    isOpen: Boolean = true,
 ) {
 
     val columns = LocalGridSettings.current.columnCount
@@ -140,7 +141,7 @@ fun SearchColumn(
     }
     val scope = rememberCoroutineScope()
 
-    SearchSheet(modifier) {
+    SearchSheet(modifier, isOpen = isOpen) {
                 LazyColumn(
                     modifier = Modifier.padding(horizontal = 8.dp),
                     state = state,

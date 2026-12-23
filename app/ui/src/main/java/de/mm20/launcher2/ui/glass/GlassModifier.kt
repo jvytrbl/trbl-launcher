@@ -116,7 +116,7 @@ private class GlassNode(
     override fun ContentDrawScope.draw() {
         if (!rootSize.isEmpty() && scale > 0f && alpha > 0f) {
             val cornerRadius = (shape as? CornerBasedShape)?.topStart?.toPx(size, this) ?: 0f
-            val glassTint = tint.copy(alpha = TintAlpha)
+            val glassTint = GlassStyle.tinted(tint.copy(alpha = TintAlpha))
             // Software canvases throw when they are asked to draw a runtime shader
             val lens = if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) lens() else null
             if (lens != null && isAtLeastApiLevel(33)) {
@@ -127,6 +127,7 @@ private class GlassNode(
                     scale = scale,
                     rootSize = rootSize,
                     tint = glassTint,
+                    shade = GlassStyle.smoked(ShadeAlpha),
                     alpha = alpha,
                     dim = if (dim) WallpaperDimAlpha else 0f,
                     lensWidth = LensWidth.toPx(),
@@ -167,7 +168,7 @@ private class GlassNode(
         }
         if (dim) drawRect(Color.Black.copy(alpha = WallpaperDimAlpha), alpha = alpha)
         val shade = if (tint.luminance() < 0.5f) Color.Black else Color.White
-        drawRect(shade.copy(alpha = FlatShadeAlpha), alpha = alpha)
+        drawRect(shade.copy(alpha = GlassStyle.smoked(FlatShadeAlpha)), alpha = alpha)
         drawRect(glassTint, alpha = alpha)
         drawRoundRect(
             brush = Brush.linearGradient(
@@ -202,6 +203,7 @@ private class LensShader(private val image: Bitmap) {
         scale: Float,
         rootSize: Size,
         tint: Color,
+        shade: Float,
         alpha: Float,
         dim: Float,
         lensWidth: Float,
@@ -219,7 +221,7 @@ private class LensShader(private val image: Bitmap) {
         shader.setFloatUniform("imageScale", scale / cover.scale)
         shader.setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
         shader.setFloatUniform("alpha", alpha)
-        shader.setFloatUniform("shade", ShadeAlpha)
+        shader.setFloatUniform("shade", shade)
         shader.setFloatUniform("dim", dim)
         shader.setFloatUniform("lensWidth", lensWidth)
         shader.setFloatUniform("lensStrength", lensStrength)

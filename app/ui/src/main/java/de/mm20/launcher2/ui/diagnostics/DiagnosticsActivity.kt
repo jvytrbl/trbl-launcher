@@ -116,7 +116,7 @@ class DiagnosticsActivity : BaseActivity() {
 
     private fun copy(report: String) {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("trbl-launcher diagnostics", report))
+        clipboard.setPrimaryClip(ClipData.newPlainText("Orbl diagnostics", report))
         Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
     }
 

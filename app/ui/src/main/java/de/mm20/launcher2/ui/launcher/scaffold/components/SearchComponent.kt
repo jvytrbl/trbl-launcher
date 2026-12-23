@@ -105,7 +105,8 @@ internal class SearchComponent(
                 userScrollEnabled = !state.isDragged,
                 onHideKeyboard = {
                     state.isSearchBarFocused = false
-                }
+                },
+                isOpen = isActive,
             )
         }
     }

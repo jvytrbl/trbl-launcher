@@ -321,7 +321,7 @@ object PerformanceMonitor {
     fun report(context: Context, extra: List<Pair<String, String>>): String = buildString {
         val now = SystemClock.elapsedRealtime()
         val ms = { nanos: Long -> String.format(Locale.US, "%.1f ms", nanos / 1e6) }
-        appendLine("# trbl-launcher diagnostics")
+        appendLine("# Orbl diagnostics")
         appendLine()
         appendLine("## Device")
         appendLine("- ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")

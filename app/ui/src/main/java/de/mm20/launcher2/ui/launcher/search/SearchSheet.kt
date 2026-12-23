@@ -37,6 +37,8 @@ private const val SheetTint = 0.42f
 @Composable
 internal fun SearchSheet(
     modifier: Modifier = Modifier,
+    /** Whether it is open. The list is kept ready next to the screen, without the memory for its glass. */
+    isOpen: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val wallpaper = LocalGlassWallpaper.current
@@ -60,7 +62,9 @@ internal fun SearchSheet(
                     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
                 }
                 // Drawn once and kept: only the list moves on it
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .graphicsLayer {
+                    compositingStrategy = if (isOpen) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                }
                 .glass(wallpaper = wallpaper, tint = surface, shape = RoundedCornerShape(SheetCorners), dim = LocalDimWallpaper.current)
                 .background(surface.copy(alpha = SheetTint))
         )

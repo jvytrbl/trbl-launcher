@@ -53,7 +53,6 @@ val LocalGlassWallpaper = compositionLocalOf<GlassWallpaper?> { null }
 
 object GlassWallpaperStore {
     private const val FILE_NAME = "glass_wallpaper.jpg"
-    private const val GLASS_BLUR_DP = 9f
 
     /** Extra resolution, so that the picture stays sharp when it is zoomed in */
     private const val DECODE_SCALE = 1.5f
@@ -98,6 +97,16 @@ object GlassWallpaperStore {
         }
     }
 
+    /** Blurs the wallpaper again after the user has changed how much */
+    suspend fun updateBlur() = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            val current = _wallpaper.value ?: return@withLock
+            val density = Resources.getSystem().displayMetrics.density
+            val image = readable(current.image)
+            _wallpaper.value = GlassWallpaper(current.image, blurForScreen(image, GlassStyle.blur * density))
+        }
+    }
+
     /** Whether the phone's wallpaper is certainly not the saved picture any more */
     fun isOutdated(context: Context): Boolean {
         val saved = preferences(context).getInt(KEY_WALLPAPER_ID, 0)
@@ -109,6 +118,7 @@ object GlassWallpaperStore {
         mutex.withLock {
             if (loaded) return@withLock
             loaded = true
+            GlassStyle.load(context)
             val file = file(context)
             _hasPicture.value = file.exists()
             if (!file.exists() || !preferences(context).getBoolean(KEY_ENABLED, true)) return@withLock
@@ -185,7 +195,7 @@ object GlassWallpaperStore {
 
     private fun create(image: Bitmap): GlassWallpaper {
         val density = Resources.getSystem().displayMetrics.density
-        return GlassWallpaper(onGpu(image), blurForScreen(image, GLASS_BLUR_DP * density))
+        return GlassWallpaper(onGpu(image), blurForScreen(image, GlassStyle.blur * density))
     }
 
     /** The same picture in the memory of the graphics chip only, instead of there and in the launcher's */
@@ -235,6 +245,10 @@ object GlassWallpaperStore {
             ?: throw IOException("Not a readable picture")
     }
 }
+
+/** Pictures in the memory of the graphics chip have to be copied from there to be read */
+internal fun readable(image: Bitmap): Bitmap =
+    if (image.config == Bitmap.Config.HARDWARE) image.copy(Bitmap.Config.ARGB_8888, false) else image
 
 private fun coverScale(width: Int, height: Int): Float {
     val screen = Resources.getSystem().displayMetrics
