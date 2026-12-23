@@ -1059,6 +1059,9 @@ internal fun LauncherScaffold(
     val launchOnEnter by searchVM.launchOnEnter.collectAsStateWithLifecycle(false)
 
     val hazeState = rememberHazeState()
+    // The blur behind the system bars draws the whole screen again in each frame. On the glass, a
+    // plain shade looks the same.
+    val blurBars = LocalGlassWallpaper.current == null
 
     BoxWithConstraints(
         modifier = modifier,
@@ -1328,7 +1331,7 @@ internal fun LauncherScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState)
+                .then(if (blurBars) Modifier.hazeSource(hazeState) else Modifier)
                 .pointerInput(swipe) {
                     // A new swipe starts. Only watches, so that the page still gets every touch.
                     awaitEachGesture {
@@ -1593,13 +1596,13 @@ internal fun LauncherScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .hazeBlur(
+                    .then(if (!blurBars) Modifier else Modifier.hazeBlur(
                         input = HazeInput.Backdrop(hazeState),
                         style = HazeBlurStyle {
                             blurEnabled(isAtLeastApiLevel(33))
                             blurRadius(4.dp)
                         }
-                    )
+                    ))
                     .background(
                         MaterialTheme.colorScheme.surfaceContainer.copy(alpha = MaterialTheme.transparency.background),
                     )
@@ -1617,12 +1620,12 @@ internal fun LauncherScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .hazeBlur(
+                    .then(if (!blurBars) Modifier else Modifier.hazeBlur(
                         input = HazeInput.Backdrop(hazeState),
                         style = HazeBlurStyle {
                             blurRadius(4.dp)
                         }
-                    )
+                    ))
                     .background(
                         MaterialTheme.colorScheme.surfaceContainer.copy(alpha = MaterialTheme.transparency.background)
                     )

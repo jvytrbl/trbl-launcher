@@ -248,9 +248,25 @@ float distanceToEdge(float2 p) {
     return cornerRadius - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
 }
 
+// The smoke itself, seen at a point of the glass
+float3 smoke(float2 at) {
+    float3 color = float3(image.eval(imageOrigin + at * imageScale).rgb);
+    float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
+    color = clamp(mix(float3(luma), color, 1.3), 0.0, 1.0);
+    color *= 1.0 - dim;
+    // Shade more where the wallpaper is close to the text color, to keep text readable
+    float tintLuma = dot(tint.rgb, float3(0.2126, 0.7152, 0.0722));
+    float contrast = abs(luma - tintLuma);
+    color = mix(color, float3(step(0.5, tintLuma)), shade * (0.55 + 1.3 * contrast));
+    return mix(color, tint.rgb, tint.a);
+}
+
 half4 main(float2 position) {
     float2 p = position - size * 0.5;
     float d = distanceToEdge(p);
+    // Most of the glass is flat: only near the edge it bends and shines
+    if (d >= lensWidth && d >= edgeWidth * 1.5) return half4(half3(smoke(position) * alpha), alpha);
+
     float2 gradient = float2(
         distanceToEdge(p - float2(1.0, 0.0)) - distanceToEdge(p + float2(1.0, 0.0)),
         distanceToEdge(p - float2(0.0, 1.0)) - distanceToEdge(p + float2(0.0, 1.0))
@@ -259,17 +275,7 @@ half4 main(float2 position) {
 
     float bend = clamp(1.0 - d / lensWidth, 0.0, 1.0);
     bend = bend * bend;
-    float2 bent = position - normal * bend * lensStrength;
-
-    float3 color = float3(image.eval(imageOrigin + bent * imageScale).rgb);
-    float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
-    color = clamp(mix(float3(luma), color, 1.3), 0.0, 1.0);
-    color *= 1.0 - dim;
-    // Shade more where the wallpaper is close to the text color, to keep text readable
-    float tintLuma = dot(tint.rgb, float3(0.2126, 0.7152, 0.0722));
-    float contrast = abs(luma - tintLuma);
-    color = mix(color, float3(step(0.5, tintLuma)), shade * (0.55 + 1.3 * contrast));
-    color = mix(color, tint.rgb, tint.a);
+    float3 color = smoke(position - normal * bend * lensStrength);
 
     float facing = dot(normal, normalize(float2(-0.5, -1.0)));
     float light = 0.25 + 0.75 * max(facing, 0.0) + 0.35 * max(-facing, 0.0);

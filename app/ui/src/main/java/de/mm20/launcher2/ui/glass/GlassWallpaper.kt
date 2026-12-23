@@ -185,7 +185,14 @@ object GlassWallpaperStore {
 
     private fun create(image: Bitmap): GlassWallpaper {
         val density = Resources.getSystem().displayMetrics.density
-        return GlassWallpaper(image, blurForScreen(image, GLASS_BLUR_DP * density))
+        return GlassWallpaper(onGpu(image), blurForScreen(image, GLASS_BLUR_DP * density))
+    }
+
+    /** The same picture in the memory of the graphics chip only, instead of there and in the launcher's */
+    private fun onGpu(image: Bitmap): Bitmap = try {
+        image.copy(Bitmap.Config.HARDWARE, false) ?: image
+    } catch (_: IllegalStateException) {
+        image
     }
 
     /** Reads the picture at [uri], or returns null if that is not possible. */

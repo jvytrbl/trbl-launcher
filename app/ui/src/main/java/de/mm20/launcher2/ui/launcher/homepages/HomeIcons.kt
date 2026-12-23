@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,10 +91,14 @@ internal fun HomeIcon(
         Box(
             Modifier
                 .size(size)
-                .graphicsLayer {
-                    shadowElevation = 4.dp.toPx()
-                    shape = CircleShape
-                    clip = false
+                // Painted, as Android calculates a real shadow again for every icon and frame
+                .drawBehind {
+                    val radius = this.size.minDimension / 2 + 5.dp.toPx()
+                    val middle = center.copy(y = center.y + 1.5.dp.toPx())
+                    drawCircle(
+                        Brush.radialGradient(0.78f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, center = middle, radius = radius),
+                        radius, middle,
+                    )
                 }
                 .background(SmokeCircle, CircleShape)
                 .border(1.dp, SmokeRim, CircleShape)

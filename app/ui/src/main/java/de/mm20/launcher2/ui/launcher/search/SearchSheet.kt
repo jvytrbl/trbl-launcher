@@ -13,15 +13,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import de.mm20.launcher2.ui.component.fadeTop
 import de.mm20.launcher2.ui.glass.LocalGlassWallpaper
 import de.mm20.launcher2.ui.glass.glass
 import de.mm20.launcher2.ui.locals.LocalDimWallpaper
@@ -74,17 +71,7 @@ internal fun SearchSheet(
                 Modifier
                     .fillMaxSize()
                     // Scrolls out under the upper edge of the sheet, softly
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        val edge = top.toPx()
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent, 1f to Color.Black, startY = edge + 6.dp.toPx(), endY = edge + 34.dp.toPx(),
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
+                    .fadeTop(from = top + 6.dp, to = top + 34.dp),
                 content = content,
             )
         }

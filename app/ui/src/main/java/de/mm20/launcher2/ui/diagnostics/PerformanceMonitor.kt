@@ -126,6 +126,9 @@ object PerformanceMonitor {
         var notifications = 0
         var keystrokes = 0
 
+        /** How fast the whole phone was, also while the launcher was not on screen */
+        var speed: PhoneSpeed? = null
+
         /** The thread that used the most processor time since the last sample, and how much */
         var busiest = ""
     }
@@ -260,6 +263,7 @@ object PerformanceMonitor {
         handler.post(object : Runnable {
             override fun run() {
                 val runtime = Runtime.getRuntime()
+                val speed = PhoneSpeed.measure(context)
                 val heap = (runtime.totalMemory() - runtime.freeMemory()) / 1048576f
                 val pss = Debug.getPss() / 1024f
                 val cpu = Process.getElapsedCpuTime()
@@ -282,6 +286,7 @@ object PerformanceMonitor {
                     m.heapMb = heap
                     m.pssMb = pss
                     m.cpuMs = cpu - lastCpu
+                    m.speed = speed
                     m.busiest = if (top != null && top.value > 0) "${top.key} ${top.value * 10}" else ""
                 }
                 lastCpu = cpu
@@ -289,6 +294,9 @@ object PerformanceMonitor {
             }
         })
     }
+
+    /** Whether the launcher is on screen */
+    internal val isVisible get() = awaySince == 0L
 
     /** What the memory was used for in the last minute in which the launcher was not on screen */
     private var memoryAway: String? = null
@@ -392,6 +400,16 @@ object PerformanceMonitor {
                 .take(10)
             if (byName.isEmpty()) appendLine("- Nothing measured")
             for ((name, ticks) in byName) appendLine("- $name: ${ticks * 10} ms")
+            appendLine()
+            appendLine("## Phone speed (once a minute, also in other apps)")
+            appendLine("Work: the same small calculation each time, longer = the processor is slowed down. Wait: how late Android wakes the launcher up, longer = the phone is busy.")
+            appendLine()
+            appendLine("| Min | Work | Wait | Heat | Free MB | Launcher on screen |")
+            appendLine("|---|---|---|---|---|---|")
+            for (m in minutes.toList().takeLast(30)) {
+                val s = m.speed ?: continue
+                appendLine("| ${m.minute} | ${String.format(Locale.US, "%.1f ms", s.workMs)} | ${String.format(Locale.US, "%.1f ms", s.waitMs)} | ${s.heat?.let { "$it%" } ?: "?"} | ${s.freeMb} | ${if (s.launcherVisible) "yes" else "no"} |")
+            }
             appendLine()
             appendLine("## Over time (per minute, newest last)")
             appendLine("A minute with 0 MB was not measured: Android had paused the launcher. The next measured minute's CPU includes it.")

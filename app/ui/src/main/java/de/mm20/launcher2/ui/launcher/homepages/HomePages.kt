@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.ui.component.fadeBottom
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.delay
@@ -872,22 +873,6 @@ internal fun lyricsShown(position: Float, lead: Int, appliedLead: Int): Float =
 
 /** How far the dock is shown: 0 on page 1, 1 from the first app page on */
 private fun dockShown(page: Int, offset: Float): Float = (page + offset).coerceIn(0f, 1f)
-
-/** Fades the bottom edge of the content to transparent */
-private fun Modifier.fadeBottom(height: Dp): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val fade = height.toPx().coerceAtMost(size.height)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.Black,
-                ((size.height - fade) / size.height) to Color.Black,
-                1f to Color.Transparent,
-            ),
-            blendMode = BlendMode.DstIn,
-        )
-    }
 
 /**
  * The icon of [app], loaded only while it is shown. Unlike the app list's items, which keep
