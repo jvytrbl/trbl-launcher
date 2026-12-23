@@ -262,6 +262,13 @@ fun HomescreenSettingsScreen() {
                     value = smokeIcons,
                     onValueChanged = { de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle.set(context, it) },
                 )
+                val smokeWidgets by de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle.smokeWidgets.collectAsStateWithLifecycle()
+                SwitchPreference(
+                    title = stringResource(R.string.preference_smoke_widgets),
+                    summary = stringResource(R.string.preference_smoke_widgets_summary),
+                    value = smokeWidgets,
+                    onValueChanged = { de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle.setWidgets(context, it) },
+                )
             }
         }
         item {

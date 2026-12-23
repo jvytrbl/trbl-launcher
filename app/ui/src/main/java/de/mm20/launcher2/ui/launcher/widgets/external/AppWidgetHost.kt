@@ -1,5 +1,19 @@
 package de.mm20.launcher2.ui.launcher.widgets.external
 
+import kotlinx.coroutines.delay
+import de.mm20.launcher2.ui.launcher.homepages.glassModifier
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Box
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +50,10 @@ fun AppWidgetHost(
     borderless: Boolean = false,
     useThemeColors: Boolean = false,
     onLightBackground: Boolean = false,
+    /** Smoky greys instead of the colours of the wallpaper or the theme */
+    smoke: Boolean = false,
+    /** Glass behind the widget's card, if it has a see-through one */
+    glassCard: Boolean = false,
 ) {
     val padding = if (borderless) 0 else 8.dp.toPixels().roundToInt()
 
@@ -48,12 +66,44 @@ fun AppWidgetHost(
         val maxWidth = maxWidth
         val maxHeight = maxHeight
         key(widgetId) {
+            var hostView by remember { mutableStateOf<View?>(null) }
+            var card by remember { mutableStateOf(knownCards[widgetId]) }
+            val showGlass = smoke && glassCard && isAtLeastApiLevel(31)
+            LaunchedEffect(hostView, showGlass, maxWidth, maxHeight) {
+                val view = hostView
+                if (!showGlass || view == null) {
+                    card = null
+                    return@LaunchedEffect
+                }
+                // Widgets draw a moment later, and again when their app has sent something new
+                for (wait in listOf(250L, 900L, 3000L, 8000L)) {
+                    delay(wait)
+                    card = findSmokeCard(view)
+                    knownCards[widgetId] = card
+                }
+            }
+            val bounds = card
+            if (showGlass && bounds != null) {
+                val density = LocalDensity.current
+                val corners = with(density) {
+                    LocalContext.current.resources
+                        .getDimension(android.R.dimen.system_app_widget_background_radius)
+                        .coerceIn(12.dp.toPx(), 32.dp.toPx()).toDp()
+                }
+                Box(
+                    Modifier
+                        .offset { IntOffset(bounds.left, bounds.top) }
+                        .size(with(density) { bounds.width().toDp() }, with(density) { bounds.height().toDp() })
+                        .then(glassModifier(RoundedCornerShape(corners)))
+                )
+            }
             AndroidView(
                 modifier = modifier
                     .fillMaxSize(),
                 factory = {
                     val view = appWidgetHost.createView(it.applicationContext, widgetId, widgetInfo)
                     enableNestedScroll(view)
+                    hostView = view
                     return@AndroidView view
                 },
                 update = {
@@ -61,7 +111,9 @@ fun AppWidgetHost(
                         it.setOnLightBackground(onLightBackground)
                     }
                     if (isAtLeastApiLevel(31)) {
-                        if (useThemeColors) {
+                        if (smoke) {
+                            it.setColorResources(smokeColorMapping())
+                        } else if (useThemeColors) {
                             val colorMapping = getColorMapping(colorScheme)
                             it.setColorResources(colorMapping)
                         } else {
@@ -88,6 +140,9 @@ fun AppWidgetHost(
         }
     }
 }
+
+/** Where the cards of the widgets were last found, so that the glass is there at once next time */
+private val knownCards = mutableMapOf<Int, android.graphics.Rect?>()
 
 private fun enableNestedScroll(view: View) {
     if (view is ViewGroup) {

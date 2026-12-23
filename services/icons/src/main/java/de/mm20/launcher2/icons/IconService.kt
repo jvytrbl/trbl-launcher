@@ -36,6 +36,7 @@ import de.mm20.launcher2.icons.providers.getFirstIcon
 import de.mm20.launcher2.icons.transformations.ForceThemedIconTransformation
 import de.mm20.launcher2.icons.transformations.LauncherIconTransformation
 import de.mm20.launcher2.icons.transformations.LegacyToAdaptiveTransformation
+import de.mm20.launcher2.icons.transformations.SymbolTransformation
 import de.mm20.launcher2.icons.transformations.transform
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.preferences.ui.IconSettings
@@ -80,7 +81,7 @@ class IconService internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val cache = LruCache<String, LauncherIcon>(200)
+    private val cache = LruCache<String, LauncherIcon>(350)
 
     private val iconProviders: MutableStateFlow<List<IconProvider>> = MutableStateFlow(listOf())
 
@@ -112,8 +113,7 @@ class IconService internal constructor(
                 iconPacksUpdated.collectLatest {
                     monoProviders.value = buildProviders(settings.iconPack, themed = true)
                     monoTransformations.value = listOfNotNull(
-                        if (settings.adaptify) LegacyToAdaptiveTransformation() else null,
-                        ForceThemedIconTransformation(),
+                        SymbolTransformation(context.resources),
                     )
                     val fallbackProvider = if (settings.themedIcons) {
                         ThemedPlaceholderIconProvider(context)

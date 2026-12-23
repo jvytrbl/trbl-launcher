@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.widgets
 
+import de.mm20.launcher2.ui.launcher.widgets.external.LocalWidgetOnWallpaper
+import androidx.compose.runtime.CompositionLocalProvider
 import android.appwidget.AppWidgetManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -151,11 +153,15 @@ fun WidgetItem(
                     }
 
                     is AppWidget -> {
-                        AppWidget(
-                            widget,
-                            onWidgetUpdate = onWidgetUpdate,
-                            onWidgetRemove = onWidgetRemove,
-                        )
+                        CompositionLocalProvider(
+                            LocalWidgetOnWallpaper provides (!card || !widget.config.background)
+                        ) {
+                            AppWidget(
+                                widget,
+                                onWidgetUpdate = onWidgetUpdate,
+                                onWidgetRemove = onWidgetRemove,
+                            )
+                        }
                     }
                 }
             }

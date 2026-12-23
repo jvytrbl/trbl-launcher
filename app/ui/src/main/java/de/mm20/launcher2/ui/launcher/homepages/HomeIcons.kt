@@ -31,12 +31,24 @@ object HomeIconStyle {
     private const val KEY = "smoke_icons"
     private val _smoke = MutableStateFlow(true)
     val smoke: StateFlow<Boolean> = _smoke
+    private const val WIDGETS_KEY = "smoke_widgets"
+    private val _smokeWidgets = MutableStateFlow(true)
+
+    /** Whether other apps' widgets get smoky colours, and glass behind their cards */
+    val smokeWidgets: StateFlow<Boolean> = _smokeWidgets
     private var context: Context? = null
+
+    fun setWidgets(context: Context, smoke: Boolean) {
+        init(context)
+        _smokeWidgets.value = smoke
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(WIDGETS_KEY, smoke) }
+    }
 
     fun init(context: Context) {
         if (this.context != null) return
         this.context = context.applicationContext
         _smoke.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
+        _smokeWidgets.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(WIDGETS_KEY, true)
     }
 
     fun set(context: Context, smoke: Boolean) {

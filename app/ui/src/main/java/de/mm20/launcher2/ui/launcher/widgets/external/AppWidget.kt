@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.widgets.external
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,6 +92,7 @@ fun AppWidget(
         )
     } else {
         val width = widget.config.width
+        val smoke by HomeIconStyle.smokeWidgets.collectAsStateWithLifecycle()
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             AppWidgetHost(
                 widgetId = widget.config.widgetId,
@@ -102,6 +105,8 @@ fun AppWidget(
                 borderless = widget.config.borderless,
                 useThemeColors = widget.config.themeColors,
                 onLightBackground = lightBackground,
+                smoke = smoke,
+                glassCard = LocalWidgetOnWallpaper.current,
             )
         }
     }
