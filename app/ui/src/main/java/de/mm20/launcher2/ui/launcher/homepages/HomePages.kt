@@ -135,6 +135,7 @@ import de.mm20.launcher2.widgets.AppsWidget
 import de.mm20.launcher2.widgets.CalendarWidget
 import de.mm20.launcher2.widgets.Widget
 import kotlin.math.ceil
+import kotlinx.coroutines.flow.map
 
 private val DockHeight = 84.dp
 private val DotsHeight = 30.dp
@@ -757,7 +758,11 @@ private fun Modifier.fadeBottom(height: Dp): Modifier = this
 private fun rememberIcon(app: Application, size: Dp): State<LauncherIcon?> {
     val iconService: IconService = koinInject()
     val sizePx = size.toPixels().toInt()
-    val flow = remember(app.key, sizePx) { iconService.getIcon(app, sizePx) }
+    val smoke by HomeIconStyle.smoke.collectAsStateWithLifecycle()
+    val flow = remember(app.key, sizePx, smoke) {
+        if (smoke) iconService.getMonochromeIcon(app, sizePx).map { it?.let(::smokeFallback) }
+        else iconService.getIcon(app, sizePx)
+    }
     return flow.collectAsStateWithLifecycle(null)
 }
 
@@ -1047,7 +1052,7 @@ private fun AppCell(
             .semantics { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ShapedLauncherIcon(
+        HomeIcon(
             modifier = Modifier.onGloballyPositioned { bounds = it.boundsInWindow().roundToIntRect() },
             size = iconSize,
             icon = { icon },
@@ -1060,11 +1065,12 @@ private fun AppCell(
 @Composable
 private fun FolderIcon(folder: HomeItem.Folder, apps: Map<String, Application>, iconSize: Dp) {
     val shape = RoundedCornerShape(iconSize * 0.34f)
+    val smoke by HomeIconStyle.smoke.collectAsStateWithLifecycle()
     Box(
         Modifier
             .size(iconSize)
-            .background(Color.White.copy(alpha = 0.18f), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.42f), shape)
+            .background(if (smoke) Color(0xD6060609) else Color.White.copy(alpha = 0.18f), shape)
+            .border(1.dp, Color.White.copy(alpha = if (smoke) 0.24f else 0.42f), shape)
             .padding(iconSize * 0.12f)
     ) {
         Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxSize()) {
@@ -1194,7 +1200,7 @@ private fun FolderPanel(
 @Composable
 private fun MiniIcon(app: Application, size: Dp) {
     val icon by rememberIcon(app, size)
-    ShapedLauncherIcon(size = size, icon = { icon })
+    HomeIcon(size = size, icon = { icon }, bare = true)
 }
 
 @Composable
@@ -1202,7 +1208,7 @@ private fun ItemIcon(item: HomeItem, apps: Map<String, Application>, size: Dp) {
     when (item) {
         is HomeItem.App -> apps[item.key]?.let { app ->
             val icon by rememberIcon(app, size)
-            ShapedLauncherIcon(size = size, icon = { icon })
+            HomeIcon(size = size, icon = { icon })
         }
 
         is HomeItem.Folder -> FolderIcon(item, apps, size)

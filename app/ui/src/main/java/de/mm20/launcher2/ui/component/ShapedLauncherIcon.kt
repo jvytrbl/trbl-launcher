@@ -95,7 +95,9 @@ fun ShapedLauncherIcon(
     size: Dp,
     icon: () -> LauncherIcon? = { null },
     badge: () -> Badge? = { null },
-    shape: Shape = LocalIconShape.current
+    shape: Shape = LocalIconShape.current,
+    /** Colours for one-colour icons, symbol and background, in place of the theme's */
+    themeColors: Pair<Color, Color>? = null,
 ) {
 
     val _icon = icon()
@@ -114,8 +116,8 @@ fun ShapedLauncherIcon(
 
     val renderSettings = LauncherIconRenderSettings(
         size = defaultIconSize.toPixels().toInt(),
-        fgThemeColor = MaterialTheme.colorScheme.onPrimaryContainer.toArgb(),
-        bgThemeColor = MaterialTheme.colorScheme.primaryContainer.toArgb(),
+        fgThemeColor = (themeColors?.first ?: MaterialTheme.colorScheme.onPrimaryContainer).toArgb(),
+        bgThemeColor = (themeColors?.second ?: MaterialTheme.colorScheme.primaryContainer).toArgb(),
         fgTone = if (LocalDarkTheme.current) 90 else 10,
         bgTone = if (LocalDarkTheme.current) 30 else 90,
     )

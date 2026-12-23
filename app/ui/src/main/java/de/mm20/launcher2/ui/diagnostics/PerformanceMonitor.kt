@@ -119,7 +119,13 @@ object PerformanceMonitor {
         var cpuMs = 0L
         var notifications = 0
         var keystrokes = 0
+
+        /** The thread that used the most processor time since the last sample, and how much */
+        var busiest = ""
     }
+
+    /** Processor time per thread at the last sample, by thread id */
+    private var lastThreads: Map<String, Pair<String, Long>> = emptyMap()
 
     /** Starts measuring the frames of [activity]'s window. Can be called again; does nothing then. */
     fun attach(activity: Activity, fixedScene: String? = null) {
@@ -231,17 +237,27 @@ object PerformanceMonitor {
             sampling = true
         }
         lastCpu = Process.getElapsedCpuTime()
+        lastThreads = threadTimes()
         handler.post(object : Runnable {
             override fun run() {
                 val runtime = Runtime.getRuntime()
                 val heap = (runtime.totalMemory() - runtime.freeMemory()) / 1048576f
                 val pss = Debug.getPss() / 1024f
                 val cpu = Process.getElapsedCpuTime()
+                val threads = threadTimes()
+                val top = threads.entries
+                    .groupBy({ it.value.first.replace(Regex("[-#:]?\\d+$"), "") }) { (id, value) ->
+                        value.second - (lastThreads[id]?.second ?: 0L)
+                    }
+                    .mapValues { it.value.sum() }
+                    .maxByOrNull { it.value }
+                lastThreads = threads
                 synchronized(lock) {
                     val m = minute(SystemClock.elapsedRealtime())
                     m.heapMb = heap
                     m.pssMb = pss
                     m.cpuMs = cpu - lastCpu
+                    m.busiest = if (top != null && top.value > 0) "${top.key} ${top.value * 10}" else ""
                 }
                 lastCpu = cpu
                 handler.postDelayed(this, 60_000)
@@ -318,11 +334,13 @@ object PerformanceMonitor {
             for ((name, ticks) in byName) appendLine("- $name: ${ticks * 10} ms")
             appendLine()
             appendLine("## Over time (per minute, newest last)")
-            appendLine("| Min | Frames | Slow | Java MB | Total MB | CPU ms | Notif. | Keys |")
-            appendLine("|---|---|---|---|---|---|---|---|")
+            appendLine("A minute with 0 MB was not measured: Android had paused the launcher. The next measured minute's CPU includes it.")
+            appendLine()
+            appendLine("| Min | Frames | Slow | Java MB | Total MB | CPU ms | Busiest (ms) | Notif. | Keys |")
+            appendLine("|---|---|---|---|---|---|---|---|---|")
             for (m in minutes.toList().takeLast(30)) {
                 appendLine(
-                    "| ${m.minute} | ${m.frames} | ${m.slow} | ${m.heapMb.roundToInt()} | ${m.pssMb.roundToInt()} | ${m.cpuMs} | ${m.notifications} | ${m.keystrokes} |"
+                    "| ${m.minute} | ${m.frames} | ${m.slow} | ${m.heapMb.roundToInt()} | ${m.pssMb.roundToInt()} | ${m.cpuMs} | ${m.busiest} | ${m.notifications} | ${m.keystrokes} |"
                 )
             }
         }

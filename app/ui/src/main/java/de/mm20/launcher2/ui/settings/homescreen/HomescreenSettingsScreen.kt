@@ -252,6 +252,19 @@ fun HomescreenSettingsScreen() {
             }
         }
         item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle.init(context) }
+            val smokeIcons by de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle.smoke.collectAsStateWithLifecycle()
+            PreferenceCategory(stringResource(R.string.preference_category_home_icons)) {
+                SwitchPreference(
+                    title = stringResource(R.string.preference_smoke_icons),
+                    summary = stringResource(R.string.preference_smoke_icons_summary),
+                    value = smokeIcons,
+                    onValueChanged = { de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle.set(context, it) },
+                )
+            }
+        }
+        item {
             PreferenceCategory(stringResource(R.string.preference_category_animations)) {
                 SwitchPreference(
                     title = stringResource(R.string.preference_charging_animation),

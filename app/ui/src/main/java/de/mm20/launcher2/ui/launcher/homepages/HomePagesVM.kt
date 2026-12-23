@@ -44,6 +44,7 @@ class HomePagesVM : ViewModel(), KoinComponent {
 
     init {
         HomeLayoutStore.init(context)
+        HomeIconStyle.init(context)
         removeFavoritesWidgetOnce()
         turnOffChargingAnimationOnce()
         viewModelScope.launch {

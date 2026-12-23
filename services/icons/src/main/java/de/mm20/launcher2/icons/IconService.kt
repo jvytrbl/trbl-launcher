@@ -110,6 +110,11 @@ class IconService internal constructor(
         scope.launch {
             settings.distinctUntilChanged().collectLatest { settings ->
                 iconPacksUpdated.collectLatest {
+                    monoProviders.value = buildProviders(settings.iconPack, themed = true)
+                    monoTransformations.value = listOfNotNull(
+                        if (settings.adaptify) LegacyToAdaptiveTransformation() else null,
+                        ForceThemedIconTransformation(),
+                    )
                     val fallbackProvider = if (settings.themedIcons) {
                         ThemedPlaceholderIconProvider(context)
                     } else {
@@ -172,6 +177,38 @@ class IconService internal constructor(
                         }
                     }
                 }
+        }
+    }
+
+    /** Providers and transformations for one-colour icons, used by the home pages whatever the icon settings */
+    private val monoProviders: MutableStateFlow<List<IconProvider>> = MutableStateFlow(listOf())
+    private val monoTransformations: MutableStateFlow<List<LauncherIconTransformation>> = MutableStateFlow(listOf())
+
+    private suspend fun buildProviders(iconPack: String?, themed: Boolean): List<IconProvider> {
+        val providers = mutableListOf<IconProvider>()
+        if (!iconPack.isNullOrBlank()) {
+            iconPackManager.getIconPack(iconPack)?.let {
+                providers.add(IconPackIconProvider(context, it, iconPackManager, themed))
+            }
+        }
+        providers.add(DynamicClockIconProvider(context, themed))
+        providers.add(CalendarIconProvider(context, themed))
+        if (!isAtLeastApiLevel(33)) providers.add(CompatIconProvider(context, themed))
+        providers.add(SystemIconProvider(context, themed))
+        providers.add(if (themed) ThemedPlaceholderIconProvider(context) else PlaceholderIconProvider(context))
+        return providers
+    }
+
+    /**
+     * Like [getIcon], but always the one-colour version of the icon: the app's own monochrome
+     * icon, or a silhouette made from its normal icon when it has none.
+     */
+    fun getMonochromeIcon(searchable: SavableSearchable, size: Int): Flow<LauncherIcon?> {
+        if (searchable is Application && searchable.isPrivate) {
+            return monoTransformations.map { searchable.getPlaceholderIcon(context).transform(it) }
+        }
+        return combine(getCustomIcon(searchable), monoProviders, monoTransformations) { ci, pr, tr ->
+            if (pr.isEmpty()) null else resolveIcon(searchable, pr, tr, size, ci)
         }
     }
 
