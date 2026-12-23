@@ -27,6 +27,10 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import de.mm20.launcher2.notifications.NotificationRepository
 import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
+import android.appwidget.AppWidgetHost
+import de.mm20.launcher2.widgets.AppWidget
+import de.mm20.launcher2.widgets.Widget
+import java.util.UUID
 
 class HomePagesVM : ViewModel(), KoinComponent {
     private val searchService: SearchService by inject()
@@ -108,6 +112,32 @@ class HomePagesVM : ViewModel(), KoinComponent {
         else favoritesService.reset(app)
     }
 
+    /** Widgets on the app pages, by id */
+    val widgets: StateFlow<Map<String, Widget>> = widgetRepository.get(parent = HomePagesWidgetParent)
+        .map { list -> list.associateBy { it.id.toString() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** Saves [widget] and puts it on app page [page], sized [w] × [h] cells */
+    fun addWidget(widget: Widget, page: Int, w: Int, h: Int) {
+        widgetRepository.create(widget, 0, HomePagesWidgetParent)
+        HomeLayoutStore.update { it.addWidget(page, widget.id.toString(), w, h) }
+    }
+
+    fun updateWidget(widget: Widget) = widgetRepository.update(widget)
+
+    fun removeWidget(id: String) {
+        HomeLayoutStore.update { it.removeWidget(id) }
+        val widget = widgets.value[id] ?: return
+        if (widget is AppWidget) appWidgetHost?.deleteAppWidgetId(widget.config.widgetId)
+        widgetRepository.delete(widget)
+    }
+
+    /** Set by the launcher activity, which hosts the app widgets */
+    var appWidgetHost: AppWidgetHost? = null
+
+    fun moveWidget(id: String, page: Int, x: Int, y: Int) = HomeLayoutStore.update { it.moveWidget(id, page, x, y) }
+    fun resizeWidget(id: String, w: Int, h: Int) = HomeLayoutStore.update { it.resizeWidget(id, w, h) }
+
     fun move(from: HomeSlot, to: HomeSlot) = HomeLayoutStore.update { it.move(from, to) }
     fun place(key: String, to: HomeSlot) = HomeLayoutStore.update { it.place(HomeItem.App(key), to) }
     fun moveOutOfFolder(folder: HomeSlot, key: String, to: HomeSlot) =
@@ -121,5 +151,8 @@ class HomePagesVM : ViewModel(), KoinComponent {
 
     private companion object {
         const val KEY_FAVORITES_REMOVED = "favorites_widget_removed"
+
+        /** Parent of the widgets on the app pages in the widget repository, apart from page 1's */
+        val HomePagesWidgetParent: UUID = UUID.fromString("7a1b5e10-0000-4000-8000-00000000a9e5")
     }
 }

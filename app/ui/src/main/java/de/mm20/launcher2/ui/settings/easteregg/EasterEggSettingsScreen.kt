@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -26,6 +25,7 @@ import androidx.navigation3.runtime.NavKey
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object EasterEggSettingsRoute: NavKey
@@ -35,7 +35,7 @@ fun EasterEggSettingsScreen() {
     val viewModel: EasterEggSettingsScreenVM = viewModel()
     PreferenceScreen(title = stringResource(R.string.preference_screen_about)) {
         item {
-            val easterEgg by viewModel.easterEgg.collectAsState()
+            val easterEgg by viewModel.easterEgg.collectAsStateWithLifecycle()
             val bgAlpha by animateFloatAsState(if (easterEgg) 1f else 0f)
             val textColor by animateColorAsState(if (easterEgg) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onBackground)
             Column(

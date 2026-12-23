@@ -41,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -75,6 +74,7 @@ import de.mm20.launcher2.widgets.WeatherWidget
 import de.mm20.launcher2.widgets.Widget
 import java.util.UUID
 import kotlin.math.roundToInt
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class BindAndConfigureAppWidgetActivity : Activity() {
     private lateinit var appWidgetHost: AppWidgetHost
@@ -297,14 +297,14 @@ fun WidgetPickerSheet(
         val singleShape = md
 
 
-        val appWidgetGroups by viewModel.appWidgetGroups.collectAsState(emptyList())
-        val expandAllGroups by viewModel.expandAllGroups.collectAsState(false)
+        val appWidgetGroups by viewModel.appWidgetGroups.collectAsStateWithLifecycle(emptyList())
+        val expandAllGroups by viewModel.expandAllGroups.collectAsStateWithLifecycle(false)
 
         val colorSurface = MaterialTheme.colorScheme.surfaceContainerLow
 
-        val query by viewModel.searchQuery.collectAsState("")
+        val query by viewModel.searchQuery.collectAsStateWithLifecycle("")
 
-        val builtIn by viewModel.builtInWidgets.collectAsState(emptyList())
+        val builtIn by viewModel.builtInWidgets.collectAsStateWithLifecycle(emptyList())
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

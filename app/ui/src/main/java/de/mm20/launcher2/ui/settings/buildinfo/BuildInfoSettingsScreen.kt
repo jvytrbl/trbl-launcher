@@ -15,6 +15,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import kotlinx.serialization.Serializable
 import java.security.MessageDigest
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object BuildInfoSettingsRoute: NavKey
@@ -23,7 +24,7 @@ data object BuildInfoSettingsRoute: NavKey
 fun BuildInfoSettingsScreen() {
     val viewModel: BuildInfoSettingsScreenVM = viewModel()
     val context = LocalContext.current
-    val buildFeatures by viewModel.buildFeatures.collectAsState(emptyMap())
+    val buildFeatures by viewModel.buildFeatures.collectAsStateWithLifecycle(emptyMap())
     PreferenceScreen(title = stringResource(R.string.preference_screen_buildinfo)) {
         item {
             PreferenceCategory {

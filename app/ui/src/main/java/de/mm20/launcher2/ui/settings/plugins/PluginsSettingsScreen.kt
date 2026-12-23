@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -27,6 +26,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.locals.LocalBackStack
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object PluginsSettingsRoute: NavKey
@@ -34,9 +34,9 @@ data object PluginsSettingsRoute: NavKey
 @Composable
 fun PluginsSettingsScreen() {
     val viewModel: PluginsSettingsScreenVM = viewModel()
-    val pluginPackages by viewModel.pluginPackages.collectAsState(null)
-    val enabledPackages by viewModel.enabledPluginPackages.collectAsState(emptyList())
-    val disabledPackages by viewModel.disabledPluginPackages.collectAsState(emptyList())
+    val pluginPackages by viewModel.pluginPackages.collectAsStateWithLifecycle(null)
+    val enabledPackages by viewModel.enabledPluginPackages.collectAsStateWithLifecycle(emptyList())
+    val disabledPackages by viewModel.disabledPluginPackages.collectAsStateWithLifecycle(emptyList())
     PreferenceScreen(
         title = stringResource(R.string.preference_screen_plugins),
         helpUrl = "https://kvaesitso.mm20.de/docs/user-guide/concepts/plugins"
@@ -90,7 +90,7 @@ private fun PluginPreference(viewModel: PluginsSettingsScreenVM, plugin: PluginP
     val backStack = LocalBackStack.current
     val icon by remember(plugin.packageName) {
         viewModel.getIcon(plugin)
-    }.collectAsState(null)
+    }.collectAsStateWithLifecycle(null)
     Preference(
         title = {
             Row(

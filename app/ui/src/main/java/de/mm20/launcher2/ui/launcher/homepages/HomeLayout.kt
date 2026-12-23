@@ -25,8 +25,37 @@ sealed interface HomeItem {
     data class Folder(val name: String, override val keys: List<String>) : HomeItem
 }
 
+/**
+ * A widget on an app page, covering [w] × [h] cells from column [x], row [y].
+ * @param id the id of the widget in the widget repository
+ */
 @Serializable
-data class HomePage(val cells: List<HomeItem?> = List(HomeCells) { null })
+data class PlacedWidget(val id: String, val x: Int, val y: Int, val w: Int, val h: Int) {
+    fun covers(index: Int): Boolean {
+        val column = index % HomeColumns
+        val row = index / HomeColumns
+        return column in x until x + w && row in y until y + h
+    }
+
+    fun overlaps(other: PlacedWidget) =
+        x < other.x + other.w && other.x < x + w && y < other.y + other.h && other.y < y + h
+
+    /** Moved and cut so that it lies inside the grid */
+    fun fitted(): PlacedWidget {
+        val width = w.coerceIn(1, HomeColumns)
+        val height = h.coerceIn(1, HomeRows)
+        return copy(x = x.coerceIn(0, HomeColumns - width), y = y.coerceIn(0, HomeRows - height), w = width, h = height)
+    }
+}
+
+@Serializable
+data class HomePage(
+    val cells: List<HomeItem?> = List(HomeCells) { null },
+    val widgets: List<PlacedWidget> = emptyList(),
+) {
+    fun isCovered(index: Int) = widgets.any { it.covers(index) }
+    fun isFree(index: Int) = cells.getOrNull(index) == null && !isCovered(index)
+}
 
 /** A place where an item can be: a cell of an app page (pages counted from 0) or a dock slot */
 sealed interface HomeSlot {
@@ -60,7 +89,8 @@ data class HomeLayout(
     }
 
     private fun exists(slot: HomeSlot) = when (slot) {
-        is HomeSlot.Cell -> slot.page in pages.indices && slot.index in 0 until HomeCells
+        is HomeSlot.Cell -> slot.page in pages.indices && slot.index in 0 until HomeCells &&
+                !pages[slot.page].isCovered(slot.index)
         is HomeSlot.Dock -> slot.index in 0 until DockSize
     }
 
@@ -131,17 +161,95 @@ data class HomeLayout(
     /** Puts [key] in the first free cell of the last page, or on a new page if that one is full */
     fun addToEnd(key: String): HomeLayout {
         if (find(key) != null) return this
+        return addItemToEnd(HomeItem.App(key))
+    }
+
+    private fun addItemToEnd(item: HomeItem): HomeLayout {
         val last = pages.lastOrNull()
-        val free = last?.cells?.indexOfFirst { it == null } ?: -1
-        val layout = if (last == null || free < 0) addPage() else this
+        val free = last?.let { page -> (0 until HomeCells).firstOrNull { page.isFree(it) } }
+        val layout = if (free == null) addPage() else this
         val page = layout.pages.lastIndex
-        val index = layout.pages[page].cells.indexOfFirst { it == null }
-        return layout.with(HomeSlot.Cell(page, index), HomeItem.App(key))
+        val index = (0 until HomeCells).first { layout.pages[page].isFree(it) }
+        return layout.with(HomeSlot.Cell(page, index), item)
+    }
+
+    /** The page and widget with [id] */
+    fun findWidget(id: String): Pair<Int, PlacedWidget>? {
+        pages.forEachIndexed { p, page -> page.widgets.firstOrNull { it.id == id }?.let { return p to it } }
+        return null
+    }
+
+    /**
+     * Puts a new widget on [page]: in the first empty area that it fits, or at the top, where
+     * the apps it covers move to free cells.
+     */
+    fun addWidget(page: Int, id: String, w: Int, h: Int): HomeLayout {
+        val layout = if (page in pages.indices) this else addPage()
+        val p = if (page in pages.indices) page else layout.pages.lastIndex
+        val size = PlacedWidget(id, 0, 0, w, h).fitted()
+        val target = layout.pages[p]
+        for (y in 0..HomeRows - size.h) for (x in 0..HomeColumns - size.w) {
+            val candidate = size.copy(x = x, y = y)
+            val empty = (0 until HomeCells).none { candidate.covers(it) && target.cells[it] != null }
+            if (empty && target.widgets.none { it.overlaps(candidate) }) {
+                return layout.withWidgets(p, target.widgets + candidate)
+            }
+        }
+        // No empty area: the first place without other widgets, moving the apps there
+        for (y in 0..HomeRows - size.h) for (x in 0..HomeColumns - size.w) {
+            val candidate = size.copy(x = x, y = y)
+            if (target.widgets.none { it.overlaps(candidate) }) {
+                return layout.withWidgets(p, target.widgets + candidate).makeRoom(p)
+            }
+        }
+        // The page is full of widgets: a new page
+        return layout.addPage().let { it.withWidgets(it.pages.lastIndex, listOf(size)) }
+    }
+
+    /** Moves the widget [id] to column [x], row [y] of [page]. Not onto another widget. */
+    fun moveWidget(id: String, page: Int, x: Int, y: Int): HomeLayout {
+        val (from, widget) = findWidget(id) ?: return this
+        if (page !in pages.indices) return this
+        val moved = widget.copy(x = x, y = y).fitted()
+        if (pages[page].widgets.any { it.id != id && it.overlaps(moved) }) return this
+        val removed = withWidgets(from, pages[from].widgets.filter { it.id != id })
+        return removed.withWidgets(page, removed.pages[page].widgets + moved).makeRoom(page)
+    }
+
+    /** Changes the size of the widget [id]. Not over another widget. */
+    fun resizeWidget(id: String, w: Int, h: Int): HomeLayout {
+        val (page, widget) = findWidget(id) ?: return this
+        val resized = widget.copy(w = w.coerceIn(1, HomeColumns - widget.x), h = h.coerceIn(1, HomeRows - widget.y))
+        if (pages[page].widgets.any { it.id != id && it.overlaps(resized) }) return this
+        return withWidgets(page, pages[page].widgets.map { if (it.id == id) resized else it }).makeRoom(page)
+    }
+
+    fun removeWidget(id: String): HomeLayout {
+        val (page, _) = findWidget(id) ?: return this
+        return withWidgets(page, pages[page].widgets.filter { it.id != id })
+    }
+
+    private fun withWidgets(page: Int, widgets: List<PlacedWidget>) =
+        copy(pages = pages.mapIndexed { p, it -> if (p == page) it.copy(widgets = widgets) else it })
+
+    /** Apps under a widget move to the page's free cells, or to the end when there are none */
+    private fun makeRoom(page: Int): HomeLayout {
+        val target = pages[page]
+        val covered = (0 until HomeCells).filter { target.isCovered(it) && target.cells[it] != null }
+        if (covered.isEmpty()) return this
+        val displaced = covered.map { target.cells[it]!! }
+        var layout = this
+        for (i in covered) layout = layout.with(HomeSlot.Cell(page, i), null)
+        for (item in displaced) {
+            val free = (0 until HomeCells).firstOrNull { layout.pages[page].isFree(it) }
+            layout = if (free != null) layout.with(HomeSlot.Cell(page, free), item) else layout.addItemToEnd(item)
+        }
+        return layout
     }
 
     /** Removes empty pages, but keeps one */
     fun withoutEmptyPages(): HomeLayout {
-        val kept = pages.filter { page -> page.cells.any { it != null } }
+        val kept = pages.filter { page -> page.cells.any { it != null } || page.widgets.isNotEmpty() }
         return copy(pages = kept.ifEmpty { listOf(HomePage()) })
     }
 

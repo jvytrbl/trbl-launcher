@@ -22,7 +22,6 @@ import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +41,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.component.preferences.TextPreference
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object ExportThemeSettingsRoute : NavKey
@@ -52,10 +52,10 @@ fun ExportThemeSettingsScreen() {
 
     val context = LocalContext.current
 
-    val colorSchemes by viewModel.colorSchemes.collectAsState(emptyList())
-    val typographyThemes by viewModel.typographySchemes.collectAsState(emptyList())
-    val shapeThemes by viewModel.shapeSchemes.collectAsState(emptyList())
-    val transparencySchemes by viewModel.transparencySchemes.collectAsState(emptyList())
+    val colorSchemes by viewModel.colorSchemes.collectAsStateWithLifecycle(emptyList())
+    val typographyThemes by viewModel.typographySchemes.collectAsStateWithLifecycle(emptyList())
+    val shapeThemes by viewModel.shapeSchemes.collectAsStateWithLifecycle(emptyList())
+    val transparencySchemes by viewModel.transparencySchemes.collectAsStateWithLifecycle(emptyList())
 
     val isValidSelection by remember {
         derivedStateOf {

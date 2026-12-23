@@ -3,7 +3,6 @@ package de.mm20.launcher2.ui.settings.contacts
 import android.app.PendingIntent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -35,7 +34,7 @@ fun ContactsSettingsScreen() {
         emptyList(),
         minActiveState = Lifecycle.State.RESUMED
     )
-    val enabledProviders by viewModel.enabledProviders.collectAsState(emptySet())
+    val enabledProviders by viewModel.enabledProviders.collectAsStateWithLifecycle(emptySet())
     val callOnTap by viewModel.callOnTap.collectAsStateWithLifecycle(null)
 
     PreferenceScreen(

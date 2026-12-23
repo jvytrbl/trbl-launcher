@@ -19,7 +19,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,6 +47,7 @@ import de.mm20.launcher2.ui.locals.LocalSnackbarHostState
 import de.mm20.launcher2.widgets.AppWidget
 import kotlinx.coroutines.launch
 import java.util.UUID
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun WidgetColumn(
@@ -73,7 +73,7 @@ fun WidgetColumn(
     ) {
         val scope = rememberCoroutineScope()
         Column {
-            val widgets by viewModel.widgets.collectAsState()
+            val widgets by viewModel.widgets.collectAsStateWithLifecycle()
             val swapThresholds = remember(widgets) {
                 Array(widgets.size) { floatArrayOf(0f, 0f) }
             }
@@ -156,7 +156,7 @@ fun WidgetColumn(
             }
         }
 
-        val editButton by viewModel.editButton.collectAsState()
+        val editButton by viewModel.editButton.collectAsStateWithLifecycle()
         if (editMode || editButton == true) {
             val glassWallpaper = LocalGlassWallpaper.current
             val title = stringResource(

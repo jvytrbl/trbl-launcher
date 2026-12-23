@@ -235,12 +235,21 @@ internal class MusicServiceImpl(
                 lastPosition = null
                 return@collectLatest
             }
-            while (isActive) {
-                val offset = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
-                val position = state.position + offset
-                lastPosition = position
-                send(position)
-                delay(1000)
+            var saved = 0L
+            try {
+                while (isActive) {
+                    val offset = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
+                    val position = state.position + offset
+                    // Saved for after a restart; every second would write the file every second
+                    if (SystemClock.elapsedRealtime() - saved > 15_000) {
+                        lastPosition = position
+                        saved = SystemClock.elapsedRealtime()
+                    }
+                    send(position)
+                    delay(1000)
+                }
+            } finally {
+                lastPosition = state.position + (SystemClock.elapsedRealtime() - state.lastPositionUpdateTime)
             }
         }
     }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
@@ -518,7 +527,29 @@ internal class MusicServiceImpl(
      * The sharpest cover that the player offers. Players often attach a small picture, for the
      * notification, and a link to a larger one.
      */
+    /** The last cover and what it was loaded from: players send the same song's details again and again */
+    private var albumArtCache: Pair<List<Any?>, Bitmap?>? = null
+
     private suspend fun loadAlbumArt(metadata: MediaMetadata, size: Int): Bitmap? {
+        val attachedArt = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        // The attached picture is a new copy each time, so the song identifies it
+        val key = listOf(
+            metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
+            metadata.getString(MediaMetadata.METADATA_KEY_TITLE),
+            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
+            metadata.getString(MediaMetadata.METADATA_KEY_ALBUM),
+            metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI),
+            metadata.getString(MediaMetadata.METADATA_KEY_ART_URI),
+            attachedArt?.width,
+            attachedArt?.height,
+            size,
+        )
+        albumArtCache?.let { (cachedKey, bitmap) -> if (cachedKey == key) return bitmap }
+        return loadAlbumArtUncached(metadata, size).also { albumArtCache = key to it }
+    }
+
+    private suspend fun loadAlbumArtUncached(metadata: MediaMetadata, size: Int): Bitmap? {
         val attached = listOfNotNull(
             metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART),
             metadata.getBitmap(MediaMetadata.METADATA_KEY_ART),

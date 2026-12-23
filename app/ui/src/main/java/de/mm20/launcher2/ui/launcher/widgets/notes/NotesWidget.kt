@@ -39,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +68,7 @@ import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun NotesWidget(
@@ -87,7 +87,7 @@ fun NotesWidget(
     val viewModel: NotesWidgetVM =
         viewModel(key = "notes-widget-${widget.id}", factory = NotesWidgetVM.Factory)
 
-    val isLastWidget by viewModel.isLastNoteWidget.collectAsState(null)
+    val isLastWidget by viewModel.isLastNoteWidget.collectAsStateWithLifecycle(null)
 
     LaunchedEffect(widget) {
         viewModel.updateWidget(context, widget)

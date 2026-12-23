@@ -14,7 +14,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +32,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.launcher.sheets.EditTagSheet
 import de.mm20.launcher2.ui.settings.shapes.ShapeSchemeSettingsRoute
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object TagsSettingsRoute : NavKey
@@ -41,7 +41,7 @@ data object TagsSettingsRoute : NavKey
 fun TagsSettingsScreen() {
     val viewModel: TagsSettingsScreenVM = viewModel()
 
-    val tags by remember { viewModel.tags }.collectAsState(emptyList())
+    val tags by remember { viewModel.tags }.collectAsStateWithLifecycle(emptyList())
 
     PreferenceScreen(
         title = stringResource(R.string.preference_screen_tags),
@@ -52,7 +52,7 @@ fun TagsSettingsScreen() {
                 for (tag in tags) {
                     var showMenu by remember { mutableStateOf(false) }
 
-                    val icon by remember(tag) { viewModel.getIcon(tag) }.collectAsState(null)
+                    val icon by remember(tag) { viewModel.getIcon(tag) }.collectAsStateWithLifecycle(null)
 
                     Preference(
                         icon = {

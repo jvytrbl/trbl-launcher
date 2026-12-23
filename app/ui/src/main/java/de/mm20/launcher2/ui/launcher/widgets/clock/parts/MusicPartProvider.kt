@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +43,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MusicPartProvider : PartProvider, KoinComponent {
 
@@ -60,10 +60,10 @@ class MusicPartProvider : PartProvider, KoinComponent {
     override fun Component(compactLayout: Boolean) {
         val context = LocalContext.current
 
-        val title by musicService.title.collectAsState(null)
-        val artist by musicService.artist.collectAsState(null)
-        val state by musicService.playbackState.collectAsState(PlaybackState.Stopped)
-        val supportedActions by musicService.supportedActions.collectAsState(SupportedActions())
+        val title by musicService.title.collectAsStateWithLifecycle(null)
+        val artist by musicService.artist.collectAsStateWithLifecycle(null)
+        val state by musicService.playbackState.collectAsStateWithLifecycle(PlaybackState.Stopped)
+        val supportedActions by musicService.supportedActions.collectAsStateWithLifecycle(SupportedActions())
 
         if (compactLayout) {
             CompositionLocalProvider(

@@ -56,7 +56,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -162,9 +161,9 @@ fun LocationItem(
     val icon by viewModel.icon.collectAsStateWithLifecycle()
     val badge by viewModel.badge.collectAsStateWithLifecycle(null)
 
-    val measurementSystem by viewModel.measurementSystem.collectAsState()
+    val measurementSystem by viewModel.measurementSystem.collectAsStateWithLifecycle()
 
-    val showMap by viewModel.showMap.collectAsState()
+    val showMap by viewModel.showMap.collectAsStateWithLifecycle()
 
     val distance = userLocation?.distanceTo(location.toAndroidLocation())
 
@@ -257,10 +256,10 @@ fun LocationItem(
             } else {
                 Column {
                     if (showMap) {
-                        val tileServerUrl by viewModel.mapTileServerUrl.collectAsState()
+                        val tileServerUrl by viewModel.mapTileServerUrl.collectAsStateWithLifecycle()
                         val shape = MaterialTheme.shapes.small
 
-                        val applyTheming by viewModel.applyMapTheming.collectAsState()
+                        val applyTheming by viewModel.applyMapTheming.collectAsStateWithLifecycle()
                         MapTiles(
                             modifier = Modifier
                                 .animateEnterExit(
@@ -532,7 +531,7 @@ fun LocationItem(
                     val toolbarActions = mutableListOf<ToolbarAction>()
 
                     if (LocalFavoritesEnabled.current) {
-                        val isPinned by viewModel.isPinned.collectAsState(false)
+                        val isPinned by viewModel.isPinned.collectAsStateWithLifecycle(false)
                         val favAction = if (isPinned) {
                             DefaultToolbarAction(
                                 label = stringResource(R.string.menu_favorites_unpin),

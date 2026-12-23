@@ -15,7 +15,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,6 +40,7 @@ import de.mm20.launcher2.ui.launcher.search.filters.iconMedium
 import de.mm20.launcher2.ui.launcher.search.filters.isCategory
 import de.mm20.launcher2.ui.locals.LocalBackStack
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object FilterBarSettingsRoute: NavKey
@@ -66,7 +66,7 @@ fun FilterBarSettingsScreen() {
         }
     )
 
-    val enabledItems by viewModel.filterBarItems.collectAsState()
+    val enabledItems by viewModel.filterBarItems.collectAsStateWithLifecycle()
 
     val disabledItems by remember {
         derivedStateOf {

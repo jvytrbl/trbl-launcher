@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +42,7 @@ import de.mm20.launcher2.ui.launcher.search.listItemViewModel
 import de.mm20.launcher2.ui.launcher.sheets.LocalBottomSheetManager
 import de.mm20.launcher2.ui.locals.LocalFavoritesEnabled
 import de.mm20.launcher2.ui.locals.LocalGridSettings
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun ArticleItem(
@@ -164,7 +164,7 @@ fun ArticleItem(
                                 this@AnimatedContent,
                             ),
                         )
-                        val tags by viewModel.tags.collectAsState(emptyList())
+                        val tags by viewModel.tags.collectAsStateWithLifecycle(emptyList())
                         if (tags.isNotEmpty()) {
                             Text(
                                 modifier = Modifier
@@ -200,7 +200,7 @@ fun ArticleItem(
                     val toolbarActions = mutableListOf<ToolbarAction>()
 
                     if (LocalFavoritesEnabled.current) {
-                        val isPinned by viewModel.isPinned.collectAsState(false)
+                        val isPinned by viewModel.isPinned.collectAsStateWithLifecycle(false)
                         val favAction = if (isPinned) {
                             DefaultToolbarAction(
                                 label = stringResource(R.string.menu_favorites_unpin),

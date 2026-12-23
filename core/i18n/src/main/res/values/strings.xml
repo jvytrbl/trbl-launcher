@@ -1098,6 +1098,8 @@
     <string name="home_added">Added to page %1$d</string>
     <string name="home_already_added">Already on your home pages</string>
     <string name="home_folder_name">Folder name</string>
+    <string name="home_widgets">Widgets</string>
+    <string name="home_resize_widget">Resize widget</string>
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_settings_summary">Smoothness and memory report, to send when the launcher feels slow</string>
     <string name="diagnostics_summary">Use the launcher normally for a while, especially where it feels slow, then copy this report and send it. It holds only numbers: no app names, notifications or typed text.</string>

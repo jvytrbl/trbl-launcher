@@ -26,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +52,7 @@ import de.mm20.launcher2.ui.component.OutlinedTagsInputField
 import de.mm20.launcher2.ui.component.ShapedLauncherIcon
 import de.mm20.launcher2.ui.ktx.toPixels
 import kotlinx.coroutines.flow.first
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun CustomizeSearchableSheet(
@@ -81,7 +81,7 @@ fun CustomizeSearchableSheet(
         ) {
             val iconSize = 64.dp
             val iconSizePx = iconSize.toPixels()
-            val icon by remember { viewModel.getIcon(iconSizePx.toInt()) }.collectAsState(null)
+            val icon by remember { viewModel.getIcon(iconSizePx.toInt()) }.collectAsStateWithLifecycle(null)
 
             ShapedLauncherIcon(
                 size = iconSize,

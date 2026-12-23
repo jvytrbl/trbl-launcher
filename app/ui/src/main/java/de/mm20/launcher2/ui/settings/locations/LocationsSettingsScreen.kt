@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,12 +48,12 @@ fun LocationsSettingsScreen() {
     val backStack = LocalBackStack.current
     val context = LocalContext.current
 
-    val osmLocations by viewModel.osmLocations.collectAsState()
-    val measurementSystem by viewModel.measurementSystem.collectAsState()
-    val radius by viewModel.radius.collectAsState()
-    val showMap by viewModel.showMap.collectAsState()
-    val themeMap by viewModel.themeMap.collectAsState()
-    val customTileServerUrl by viewModel.customTileServerUrl.collectAsState()
+    val osmLocations by viewModel.osmLocations.collectAsStateWithLifecycle()
+    val measurementSystem by viewModel.measurementSystem.collectAsStateWithLifecycle()
+    val radius by viewModel.radius.collectAsStateWithLifecycle()
+    val showMap by viewModel.showMap.collectAsStateWithLifecycle()
+    val themeMap by viewModel.themeMap.collectAsStateWithLifecycle()
+    val customTileServerUrl by viewModel.customTileServerUrl.collectAsStateWithLifecycle()
 
     val plugins by viewModel.availablePlugins.collectAsStateWithLifecycle(
         initialValue = emptyList(),

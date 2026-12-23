@@ -3,7 +3,6 @@ package de.mm20.launcher2.ui.theme.colorscheme
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -26,6 +25,7 @@ import scheme.SchemeContent
 import scheme.SchemeExpressive
 import scheme.SchemeNeutral
 import scheme.SchemeTonalSpot
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun lightColorSchemeOf(colors: ThemeColors): ColorScheme {
@@ -88,7 +88,7 @@ fun systemCorePalette(dark: Boolean): CorePalette {
     val uiSettings: UiSettings = koinInject()
     val compatModeColors by remember {
         uiSettings.compatModeColors
-    }.collectAsState(false)
+    }.collectAsStateWithLifecycle(false)
 
     if (Build.VERSION.SDK_INT >= 31 && !compatModeColors) {
         val context = LocalContext.current

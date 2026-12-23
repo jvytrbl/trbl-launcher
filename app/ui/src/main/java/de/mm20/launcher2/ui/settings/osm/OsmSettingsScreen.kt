@@ -1,7 +1,6 @@
 package de.mm20.launcher2.ui.settings.osm
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -13,6 +12,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.component.preferences.SwitchPreference
 import de.mm20.launcher2.ui.component.preferences.TextPreference
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object OsmSettingsRoute: NavKey
@@ -20,9 +20,9 @@ data object OsmSettingsRoute: NavKey
 @Composable
 fun OsmSettingsScreen() {
     val viewModel: OsmSettingsScreenVM = viewModel()
-    val osmLocations by viewModel.osmLocations.collectAsState()
-    val hideUncategorized by viewModel.hideUncategorized.collectAsState()
-    val customOverpassUrl by viewModel.customOverpassUrl.collectAsState()
+    val osmLocations by viewModel.osmLocations.collectAsStateWithLifecycle()
+    val hideUncategorized by viewModel.hideUncategorized.collectAsStateWithLifecycle()
+    val customOverpassUrl by viewModel.customOverpassUrl.collectAsStateWithLifecycle()
 
     PreferenceScreen(title = stringResource(R.string.preference_search_osm_locations)) {
         item {

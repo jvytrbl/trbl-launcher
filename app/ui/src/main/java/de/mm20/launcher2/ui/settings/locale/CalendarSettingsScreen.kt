@@ -3,7 +3,6 @@ package de.mm20.launcher2.ui.settings.locale
 import android.icu.util.Calendar
 import android.icu.util.ULocale
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -15,6 +14,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import kotlinx.serialization.Serializable
 import java.text.Collator
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object CalendarSettingsRoute: NavKey
@@ -24,8 +24,8 @@ fun CalendarSettingsScreen() {
 
     val viewModel: CalendarSettingsScreenVM = viewModel()
 
-    val primaryCalendar by viewModel.primaryCalendar.collectAsState(null)
-    val secondaryCalendar by viewModel.secondaryCalendar.collectAsState(null)
+    val primaryCalendar by viewModel.primaryCalendar.collectAsStateWithLifecycle(null)
+    val secondaryCalendar by viewModel.secondaryCalendar.collectAsStateWithLifecycle(null)
 
     val locale = ULocale.getDefault()
 

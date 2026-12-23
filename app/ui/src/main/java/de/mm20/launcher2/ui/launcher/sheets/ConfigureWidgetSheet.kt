@@ -59,7 +59,6 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -126,6 +125,7 @@ import java.text.Collator
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun ConfigureWidgetSheet(
@@ -228,7 +228,7 @@ fun ColumnScope.ConfigureFavoritesWidget(
                         collator.compare(el1, el2)
                     }
             }
-    }.collectAsState(emptyList())
+    }.collectAsStateWithLifecycle(emptyList())
 
     val tagsListState = rememberLazyListState()
 
@@ -879,17 +879,17 @@ fun ColumnScope.ConfigureCalendarWidget(
         calendarRepository.getCalendars().map {
             it.sortedBy { it.name }
         }
-    }.collectAsState(null)
+    }.collectAsStateWithLifecycle(null)
     val plugins by remember {
         pluginRepository.findMany(
             type = PluginType.Calendar,
             enabled = true,
         )
-    }.collectAsState(emptyList())
+    }.collectAsStateWithLifecycle(emptyList())
 
     val hasPermission by remember {
         permissionsManager.hasPermission(PermissionGroup.Calendar)
-    }.collectAsState(true)
+    }.collectAsStateWithLifecycle(true)
 
     val hasTasks = remember(calendars) {
         calendars?.any { it.types.contains(CalendarListType.Tasks) } == true

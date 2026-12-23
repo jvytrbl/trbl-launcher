@@ -63,7 +63,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -153,6 +152,7 @@ import kotlin.math.absoluteValue
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 enum class ScaffoldAnimation {
     Rubberband,
@@ -1040,9 +1040,9 @@ internal fun LauncherScaffold(
     val searchActions = searchVM.searchActionResults
     val highlightedResult by searchVM.bestMatch
     val filters by searchVM.filters
-    val filterBar by searchVM.filterBar.collectAsState(false)
-    val filterBarItems by searchVM.filterBarItems.collectAsState(emptyList())
-    val launchOnEnter by searchVM.launchOnEnter.collectAsState(false)
+    val filterBar by searchVM.filterBar.collectAsStateWithLifecycle(false)
+    val filterBarItems by searchVM.filterBarItems.collectAsStateWithLifecycle(emptyList())
+    val launchOnEnter by searchVM.launchOnEnter.collectAsStateWithLifecycle(false)
 
     val hazeState = rememberHazeState()
 

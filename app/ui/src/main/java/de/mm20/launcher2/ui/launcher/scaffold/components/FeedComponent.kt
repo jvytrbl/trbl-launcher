@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +35,7 @@ import de.mm20.launcher2.ui.launcher.scaffold.LauncherScaffoldState
 import kotlinx.coroutines.flow.flowOf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 internal object FeedComponent : ScaffoldComponent(), KoinComponent {
 
@@ -54,26 +54,26 @@ internal object FeedComponent : ScaffoldComponent(), KoinComponent {
     ) {
         val activity = LocalActivity.current
 
-        val feedProviderPackage by remember { feedSettings.providerPackage }.collectAsState(null)
+        val feedProviderPackage by remember { feedSettings.providerPackage }.collectAsStateWithLifecycle(null)
 
         var feedConnection by remember { mutableStateOf<FeedConnection?>(null) }
 
         val feedReady by remember(feedConnection) {
             feedConnection?.ready ?: flowOf(false)
-        }.collectAsState(false)
+        }.collectAsStateWithLifecycle(false)
 
         val feedAvailable by remember(feedConnection) {
             feedConnection?.available ?: flowOf(false)
-        }.collectAsState(false)
+        }.collectAsStateWithLifecycle(false)
 
 
         val feedHasContent by remember(feedConnection) {
             feedConnection?.hasContent ?: flowOf(false)
-        }.collectAsState(false)
+        }.collectAsStateWithLifecycle(false)
 
         val feedProgress by remember(feedConnection) {
             feedConnection?.scrollProgress ?: flowOf(0f)
-        }.collectAsState(0f)
+        }.collectAsStateWithLifecycle(0f)
 
         val progress = state.currentProgress
 

@@ -33,7 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +64,7 @@ import de.mm20.launcher2.ui.component.preferences.SwitchPreference
 import de.mm20.launcher2.ui.ktx.animateShapeAsState
 import de.mm20.launcher2.ui.locals.LocalBackStack
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object SearchActionsSettingsRoute : NavKey
@@ -87,8 +87,8 @@ fun SearchActionsSettingsScreen() {
         onItemMove = { from, to -> viewModel.moveItem(from.index - 1, to.index - 1) }
     )
 
-    val searchActions by viewModel.searchActions.collectAsState()
-    val disabledActions by viewModel.disabledActions.collectAsState()
+    val searchActions by viewModel.searchActions.collectAsStateWithLifecycle()
+    val disabledActions by viewModel.disabledActions.collectAsStateWithLifecycle()
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 

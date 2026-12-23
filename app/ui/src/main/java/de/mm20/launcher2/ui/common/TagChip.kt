@@ -41,6 +41,7 @@ import de.mm20.launcher2.ui.component.ShapedLauncherIcon
 import de.mm20.launcher2.ui.ktx.toPixels
 import de.mm20.launcher2.ui.R
 import org.koin.compose.koinInject
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun TagChip(
@@ -99,7 +100,7 @@ fun TagChip(
             tag,
             iconSize.toInt()
         )
-    }.collectAsState(null)
+    }.collectAsStateWithLifecycle(null)
 
 
     Row(

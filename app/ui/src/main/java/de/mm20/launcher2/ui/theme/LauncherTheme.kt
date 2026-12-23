@@ -4,7 +4,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import de.mm20.launcher2.preferences.ui.UiSettings
@@ -19,6 +18,7 @@ import de.mm20.launcher2.ui.theme.typography.typographyOf
 import kotlinx.coroutines.flow.flatMapLatest
 import org.koin.compose.koinInject
 import de.mm20.launcher2.preferences.ColorScheme as ColorSchemePref
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 
 @Composable
@@ -32,27 +32,27 @@ fun LauncherTheme(
         uiSettings.colorsId.flatMapLatest {
             themeRepository.colors.getOrDefault(it)
         }
-    }.collectAsState(null)
+    }.collectAsStateWithLifecycle(null)
 
     val themeShapes by remember {
         uiSettings.shapesId.flatMapLatest {
             themeRepository.shapes.getOrDefault(it)
         }
-    }.collectAsState(null)
+    }.collectAsStateWithLifecycle(null)
 
     val themeTypography by remember {
         uiSettings.typographyId.flatMapLatest {
             themeRepository.typographies.getOrDefault(it)
         }
-    }.collectAsState(null)
+    }.collectAsStateWithLifecycle(null)
 
     val themeTransparencies by remember {
         uiSettings.transparenciesId.flatMapLatest {
             themeRepository.transparencies.getOrDefault(it)
         }
-    }.collectAsState(null)
+    }.collectAsStateWithLifecycle(null)
 
-    val colorSchemePref by remember { uiSettings.colorScheme }.collectAsState(
+    val colorSchemePref by remember { uiSettings.colorScheme }.collectAsStateWithLifecycle(
         ColorSchemePref.System
     )
     val darkTheme =

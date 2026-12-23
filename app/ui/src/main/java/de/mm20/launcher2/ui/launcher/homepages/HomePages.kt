@@ -122,6 +122,19 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.spring
 import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.DpSize
+import de.mm20.launcher2.ui.base.LocalAppWidgetHost
+import de.mm20.launcher2.ui.launcher.sheets.WidgetPickerSheet
+import de.mm20.launcher2.ui.launcher.widgets.WidgetItem
+import de.mm20.launcher2.widgets.AppWidget
+import de.mm20.launcher2.widgets.AppsWidget
+import de.mm20.launcher2.widgets.CalendarWidget
+import de.mm20.launcher2.widgets.Widget
+import kotlin.math.ceil
 
 private val DockHeight = 84.dp
 private val DotsHeight = 30.dp
@@ -151,6 +164,14 @@ private class DragState {
     var hoverAction by mutableStateOf<DropAction?>(null)
     var edgeSince = 0L
 
+    /** A widget being moved: it, where the finger holds it, and the cell its corner goes to */
+    var widget by mutableStateOf<PlacedWidget?>(null)
+    var widgetSize by mutableStateOf(Size.Zero)
+    var grab = Offset.Zero
+    var widgetTarget by mutableStateOf<Pair<Int, Int>?>(null)
+
+    val isActive get() = item != null || widget != null
+
     /** -1 or 1 while the finger is at the left or right edge */
     var edgeSide by mutableStateOf(0)
 
@@ -158,6 +179,7 @@ private class DragState {
 
     fun clear() {
         item = null; source = null; hoverSlot = null; hoverAction = null; edgeSince = 0L; edgeSide = 0
+        widget = null; widgetTarget = null
     }
 }
 
@@ -167,6 +189,17 @@ private class Geometry {
     val slots = mutableMapOf<HomeSlot, Rect>()
     val actions = mutableMapOf<DropAction, Rect>()
     val folderApps = mutableMapOf<String, Rect>()
+
+    /** Widgets by id: their page and bounds */
+    val widgets = mutableMapOf<String, Pair<Int, Rect>>()
+
+    /** Resize handles of widgets, which the long press leaves alone */
+    val handles = mutableMapOf<String, Rect>()
+
+    /** The cell grid of each app page */
+    val grids = mutableMapOf<Int, Rect>()
+
+    fun cellSize(page: Int): Size? = grids[page]?.let { Size(it.width / HomeColumns, it.height / HomeRows) }
 
     fun place(coordinates: LayoutCoordinates): Rect? {
         val r = root ?: return null
@@ -206,6 +239,9 @@ internal fun HomePages(
     val density = LocalDensity.current
 
     var editMode by remember { mutableStateOf(false) }
+    var pickWidget by remember { mutableStateOf(false) }
+    val widgets by viewModel.widgets.collectAsStateWithLifecycle()
+    viewModel.appWidgetHost = LocalAppWidgetHost.current
     var openFolder by remember { mutableStateOf<HomeSlot?>(null) }
     val drag = remember { DragState() }
     val geometry = remember { Geometry() }
@@ -249,12 +285,37 @@ internal fun HomePages(
         drag.position = position
     }
 
+    fun startWidgetDrag(widget: PlacedWidget, bounds: Rect, position: Offset) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        setEditMode(true)
+        drag.widget = widget
+        drag.widgetSize = bounds.size
+        drag.grab = position - bounds.topLeft
+        drag.position = position
+    }
+
     fun moveDrag(position: Offset, time: Long) {
-        if (drag.item == null) return
+        if (!drag.isActive) return
         drag.position = position
         drag.hoverAction = actionAt(geometry, position)
-        drag.hoverSlot = if (drag.hoverAction != null) null
-        else slotAt(geometry, position, pager.currentPage - 1)
+        val page = pager.currentPage - 1
+        val widget = drag.widget
+        if (widget != null) {
+            // The cell under the widget's top left corner
+            val grid = geometry.grids[page]
+            val cell = geometry.cellSize(page)
+            drag.widgetTarget = if (drag.hoverAction != null || grid == null || cell == null) null else {
+                val corner = position - drag.grab - grid.topLeft
+                ((corner.x / cell.width).roundToInt().coerceIn(0, HomeColumns - widget.w)) to
+                        ((corner.y / cell.height).roundToInt().coerceIn(0, HomeRows - widget.h))
+            }
+        } else {
+            drag.hoverSlot = if (drag.hoverAction != null) null
+            else slotAt(geometry, position, page)?.takeIf { slot ->
+                // Cells under a widget take no apps
+                slot !is HomeSlot.Cell || currentLayout.pages.getOrNull(slot.page)?.isCovered(slot.index) != true
+            }
+        }
 
         // Held at an edge: the next or previous page, or a new one after the last
         val edge = with(density) { EdgeWidth.toPx() }
@@ -271,22 +332,34 @@ internal fun HomePages(
         }
         if (time - drag.edgeSince < EdgeDelay) return
         drag.edgeSince = time
-        val page = pager.currentPage
+        val shown = pager.currentPage
         scope.launch {
-            if (atRight && page == pager.pageCount - 1) {
+            if (atRight && shown == pager.pageCount - 1) {
                 val count = pager.pageCount
                 viewModel.addPage()
                 snapshotFlow { pager.pageCount }.first { it > count }
                 pager.animateScrollToPage(count)
             } else if (atRight) {
-                pager.animateScrollToPage(page + 1)
-            } else if (page > 1) {
-                pager.animateScrollToPage(page - 1)
+                pager.animateScrollToPage(shown + 1)
+            } else if (shown > 1) {
+                pager.animateScrollToPage(shown - 1)
             }
         }
     }
 
     fun dropDrag() {
+        val widget = drag.widget
+        if (widget != null) {
+            val target = drag.widgetTarget
+            val action = drag.hoverAction
+            drag.clear()
+            when {
+                action == DropAction.Remove -> viewModel.removeWidget(widget.id)
+                target != null && pager.currentPage > 0 ->
+                    viewModel.moveWidget(widget.id, pager.currentPage - 1, target.first, target.second)
+            }
+            return
+        }
         val item = drag.item
         val source = drag.source
         val target = drag.hoverSlot
@@ -348,6 +421,9 @@ internal fun HomePages(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
     )
     val reserved = bottomInset + DockHeight + DotsHeight + 20.dp
+    // Page 1 has no dock: only the dots below it
+    val reservedOnPage1 = bottomInset + DotsHeight + 16.dp
+    val dockSpace = with(density) { (DockHeight + 8.dp).toPx() }
 
     Box(
         modifier
@@ -365,9 +441,17 @@ internal fun HomePages(
                         geometry.folderApps.entries.firstOrNull { it.value.contains(start) }?.key
                     } else null
                     val slot = if (folder == null) slotAt(geometry, start, pager.currentPage - 1) else null
+                    val widgetHit = if (folder == null && pager.currentPage > 0) {
+                        geometry.widgets.entries.firstOrNull { (_, value) ->
+                            value.first == pager.currentPage - 1 && value.second.contains(start)
+                        }
+                    } else null
+                    // A resize handle has its own gesture
+                    if (editMode && geometry.handles.values.any { it.contains(start) }) return@awaitEachGesture
                     // The clock page has its own long press; an open folder only lets its apps be dragged
                     if (folder != null && folderKey == null) return@awaitEachGesture
-                    if (folder == null && pager.currentPage == 0 && slot !is HomeSlot.Dock) return@awaitEachGesture
+                    // Page 1 has its own long press, and no dock
+                    if (folder == null && pager.currentPage == 0) return@awaitEachGesture
 
                     // Watches, without taking the touch from scrolling and clicks, until it is a long press
                     var ended = false
@@ -389,7 +473,7 @@ internal fun HomePages(
                     } == null
                     if (!timedOut || ended) {
                         // A tap on an empty spot ends rearranging
-                        if (released && editMode && folder == null &&
+                        if (released && editMode && folder == null && widgetHit == null &&
                             (slot == null || currentLayout[slot] == null)
                         ) {
                             setEditMode(false)
@@ -397,7 +481,12 @@ internal fun HomePages(
                         return@awaitEachGesture
                     }
 
-                    if (folder != null && folderKey != null) {
+                    val placed = widgetHit?.let { hit ->
+                        currentLayout.pages.getOrNull(hit.value.first)?.widgets?.firstOrNull { it.id == hit.key }
+                    }
+                    if (widgetHit != null && placed != null) {
+                        startWidgetDrag(placed, widgetHit.value.second, start)
+                    } else if (folder != null && folderKey != null) {
                         startDrag(HomeItem.App(folderKey), DragSource.InFolder(folder, folderKey), start)
                     } else {
                         val item = slot?.let { currentLayout[it] }
@@ -422,17 +511,17 @@ internal fun HomePages(
             state = pager,
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
-            userScrollEnabled = drag.item == null,
+            userScrollEnabled = !drag.isActive,
         ) { page ->
             if (page == 0) {
                 // Ends above the dots and the dock, fading out, so that nothing scrolls behind them
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .padding(bottom = reserved)
+                        .padding(bottom = reservedOnPage1)
                         .fadeBottom(FadeHeight)
                 ) {
-                    homePage(reserved)
+                    homePage(reservedOnPage1)
                 }
             } else {
                 AppPage(
@@ -443,6 +532,7 @@ internal fun HomePages(
                     drag = drag,
                     geometry = geometry,
                     onOpenFolder = { openFolder = it },
+                    widgets = widgets,
                     topPadding = insets.calculateTopPadding() + if (editMode) 56.dp else 16.dp,
                     bottomPadding = reserved,
                 )
@@ -463,12 +553,19 @@ internal fun HomePages(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = bottomInset + 12.dp),
+                .padding(bottom = bottomInset + 12.dp)
+                // On page 1 the dock slides away and the dots take its place; it comes back with the swipe
+                .graphicsLayer {
+                    translationY = (1f - dockShown(pager.currentPage, pager.currentPageOffsetFraction)) * dockSpace
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.height(DotsHeight), contentAlignment = Alignment.Center) {
-                if (editMode && drag.item == null) {
-                    DoneButton { setEditMode(false) }
+                if (editMode && !drag.isActive) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        WidgetsButton { pickWidget = true }
+                        DoneButton { setEditMode(false) }
+                    }
                 } else {
                     PageDots(count = pager.pageCount, current = pager.currentPage) {
                         scope.launch { pager.animateScrollToPage(it) }
@@ -476,7 +573,9 @@ internal fun HomePages(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Dock(layout, apps, editMode, drag, geometry, onOpenFolder = { openFolder = it })
+            Box(Modifier.graphicsLayer { alpha = dockShown(pager.currentPage, pager.currentPageOffsetFraction) }) {
+                Dock(layout, apps, editMode, drag, geometry, onOpenFolder = { openFolder = it })
+            }
         }
 
         val folderSlot = openFolder
@@ -540,6 +639,39 @@ internal fun HomePages(
             modifier = Modifier.align(Alignment.CenterEnd),
         ) { PageEdge(left = false, active = drag.edgeSide == 1, adds = pager.currentPage == pager.pageCount - 1) }
 
+        // A moved widget: a glass outline that follows the finger
+        val movedWidget = drag.widget
+        if (movedWidget != null) {
+            val shape = RoundedCornerShape(26.dp)
+            Box(
+                Modifier
+                    .offset {
+                        IntOffset(
+                            (drag.position.x - drag.grab.x).roundToInt(),
+                            (drag.position.y - drag.grab.y).roundToInt(),
+                        )
+                    }
+                    .size(with(density) { drag.widgetSize.width.toDp() }, with(density) { drag.widgetSize.height.toDp() })
+                    .graphicsLayer { shadowElevation = 12.dp.toPx(); this.shape = shape; clip = false }
+                    .then(glassModifier(shape))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.6f), shape)
+            )
+        }
+
+        WidgetPickerSheet(
+            expanded = pickWidget,
+            onDismiss = { pickWidget = false },
+            onWidgetSelected = { widget ->
+                pickWidget = false
+                val page = (pager.currentPage - 1).coerceAtLeast(0)
+                val cell = geometry.cellSize(page)?.let { with(density) { DpSize(it.width.toDp(), it.height.toDp()) } }
+                    ?: DpSize(98.dp, RowHeight)
+                val (w, h) = defaultWidgetSize(widget, cell)
+                viewModel.addWidget(widget, page, w, h)
+                if (pager.currentPage == 0) scope.launch { pager.animateScrollToPage(1) }
+            },
+        )
+
         val dragged = drag.item
         if (dragged != null) {
             val iconSize = homeIconSize()
@@ -585,6 +717,9 @@ private fun PageEdge(left: Boolean, active: Boolean, adds: Boolean = false) {
         )
     }
 }
+
+/** How far the dock is shown: 0 on page 1, 1 from the first app page on */
+private fun dockShown(page: Int, offset: Float): Float = (page + offset).coerceIn(0f, 1f)
 
 /** Fades the bottom edge of the content to transparent */
 private fun Modifier.fadeBottom(height: Dp): Modifier = this
@@ -641,10 +776,12 @@ private fun AppPage(
     drag: DragState,
     geometry: Geometry,
     onOpenFolder: (HomeSlot) -> Unit,
+    widgets: Map<String, Widget>,
     topPadding: Dp,
     bottomPadding: Dp,
 ) {
-    val cells = layout.pages.getOrNull(page)?.cells ?: return
+    val homePage = layout.pages.getOrNull(page) ?: return
+    val cells = homePage.cells
     val top by animateDpAsState(topPadding, label = "top")
     BoxWithConstraints(
         Modifier
@@ -654,12 +791,16 @@ private fun AppPage(
         val cellWidth = maxWidth / HomeColumns
         // Rows stay close together from the top, as in the mockup, and only shrink on short screens
         val cellHeight = minOf(RowHeight, maxHeight / HomeRows)
-        Column {
+        Column(Modifier.onGloballyPositioned { c -> geometry.place(c)?.let { geometry.grids[page] = it } }) {
             for (row in 0 until HomeRows) {
                 Row {
                     for (column in 0 until HomeColumns) {
                         val index = row * HomeColumns + column
                         val slot = HomeSlot.Cell(page, index)
+                        if (homePage.isCovered(index)) {
+                            Spacer(Modifier.size(cellWidth, cellHeight))
+                            continue
+                        }
                         Cell(
                             slot = slot,
                             item = cells.getOrNull(index).takeIf { !drag.hides(slot) },
@@ -675,7 +816,141 @@ private fun AppPage(
                 }
             }
         }
+        // Where a moved widget will go
+        val target = drag.widgetTarget
+        val moved = drag.widget
+        if (moved != null && target != null) {
+            Box(
+                Modifier
+                    .offset(cellWidth * target.first, cellHeight * target.second)
+                    .size(cellWidth * moved.w, cellHeight * moved.h)
+                    .padding(6.dp)
+                    .border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.7f)), RoundedCornerShape(26.dp))
+                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(26.dp))
+            )
+        }
+        for (placed in homePage.widgets) {
+            if (drag.widget?.id == placed.id) continue
+            PageWidget(
+                placed = placed,
+                page = page,
+                widget = widgets[placed.id],
+                cellWidth = cellWidth,
+                cellHeight = cellHeight,
+                editMode = editMode,
+                geometry = geometry,
+            )
+        }
     }
+}
+
+/** A widget on an app page. While rearranging: a frame to remove it and a handle to resize it. */
+@Composable
+private fun PageWidget(
+    placed: PlacedWidget,
+    page: Int,
+    widget: Widget?,
+    cellWidth: Dp,
+    cellHeight: Dp,
+    editMode: Boolean,
+    geometry: Geometry,
+) {
+    val viewModel: HomePagesVM = viewModel()
+    val density = LocalDensity.current
+    // Pixels the handle has been dragged, shown before the new size is saved
+    var resize by remember(placed) { mutableStateOf(Offset.Zero) }
+    val width = (cellWidth * placed.w + with(density) { resize.x.toDp() }).coerceIn(cellWidth, cellWidth * (HomeColumns - placed.x))
+    val height = (cellHeight * placed.h + with(density) { resize.y.toDp() }).coerceIn(cellHeight, cellHeight * (HomeRows - placed.y))
+    val shape = RoundedCornerShape(26.dp)
+    DisposableEffect(placed.id) {
+        onDispose {
+            geometry.widgets.remove(placed.id)
+            geometry.handles.remove(placed.id)
+        }
+    }
+    Box(
+        Modifier
+            .offset(cellWidth * placed.x, cellHeight * placed.y)
+            .size(width, height)
+            .padding(6.dp)
+            .onGloballyPositioned { c -> geometry.place(c)?.let { geometry.widgets[placed.id] = page to it } }
+    ) {
+        if (widget != null) {
+            // App widgets take the height they are given; the others are cut to the area
+            val sized = if (widget is AppWidget) {
+                widget.copy(config = widget.config.copy(height = (height - 12.dp).value.toInt(), width = (width - 12.dp).value.toInt()))
+            } else widget
+            Box(Modifier.fillMaxSize().clip(shape)) {
+                WidgetItem(
+                    widget = sized,
+                    modifier = Modifier.fillMaxWidth(),
+                    onWidgetUpdate = { viewModel.updateWidget(it) },
+                    onWidgetRemove = { viewModel.removeWidget(placed.id) },
+                )
+            }
+        }
+        if (editMode) {
+            // Takes the touches, so that the widget does not react while rearranging
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .border(1.5.dp, Color.White.copy(alpha = 0.55f), shape)
+                    .pointerInput(Unit) { detectTapGestures { } }
+            )
+            val removeLabel = stringResource(R.string.home_remove)
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .offset((-6).dp, (-6).dp)
+                    .size(30.dp)
+                    .background(Color(0xE61E1E26), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                    .clickable { viewModel.removeWidget(placed.id) }
+                    .semantics { contentDescription = removeLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.close_20px), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+            val resizeLabel = stringResource(R.string.home_resize_widget)
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(6.dp, 6.dp)
+                    .size(34.dp)
+                    .onGloballyPositioned { c -> geometry.place(c)?.let { geometry.handles[placed.id] = it.inflate(8f) } }
+                    .background(Color.White, CircleShape)
+                    .pointerInput(placed) {
+                        detectDragGestures(
+                            onDrag = { change, amount ->
+                                change.consume()
+                                resize += amount
+                            },
+                            onDragEnd = {
+                                val w = ((cellWidth * placed.w).toPx() + resize.x) / cellWidth.toPx()
+                                val h = ((cellHeight * placed.h).toPx() + resize.y) / cellHeight.toPx()
+                                viewModel.resizeWidget(placed.id, w.roundToInt(), h.roundToInt())
+                            },
+                            onDragCancel = { resize = Offset.Zero },
+                        )
+                    }
+                    .semantics { contentDescription = resizeLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.resize_24px), contentDescription = null, tint = Color(0xFF111114), modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+/** How many cells a new widget takes: an app widget its own size, the launcher's widgets the full width */
+private fun defaultWidgetSize(widget: Widget, cell: DpSize): Pair<Int, Int> = when (widget) {
+    is AppWidget -> {
+        val w = widget.config.width?.let { ceil(it / cell.width.value).toInt() } ?: HomeColumns
+        val h = ceil(widget.config.height / cell.height.value).toInt()
+        w.coerceIn(1, HomeColumns) to h.coerceIn(1, HomeRows)
+    }
+    is CalendarWidget, is AppsWidget -> HomeColumns to 3
+    else -> HomeColumns to 2
 }
 
 @Composable
@@ -1020,6 +1295,23 @@ private fun PageDots(count: Int, current: Int, onSelect: (Int) -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun WidgetsButton(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .height(36.dp)
+            .background(Color.White.copy(alpha = 0.16f), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(painterResource(R.drawable.widgets_20px), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.home_widgets), color = Color.White, style = MaterialTheme.typography.labelLarge)
     }
 }
 

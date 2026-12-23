@@ -47,7 +47,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +90,7 @@ import de.mm20.launcher2.ui.component.dragndrop.rememberLazyDragAndDropListState
 import de.mm20.launcher2.ui.ktx.toPixels
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 import kotlin.math.roundToInt
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun EditFavoritesSheet(
@@ -246,12 +246,12 @@ fun ReorderFavoritesGrid(viewModel: EditFavoritesSheetVM, paddingValues: Padding
                             it.item,
                             iconSize.roundToInt()
                         )
-                    }.collectAsState(null)
+                    }.collectAsStateWithLifecycle(null)
                     val badge by remember(it.item.key) {
                         viewModel.getBadge(
                             it.item,
                         )
-                    }.collectAsState(null)
+                    }.collectAsStateWithLifecycle(null)
                     DraggableItem(state = state, key = it.item.key) { dragged ->
                         GridItem(
                             label = it.item.labelOverride ?: it.item.label,
@@ -336,8 +336,8 @@ fun ReorderFavoritesGrid(viewModel: EditFavoritesSheetVM, paddingValues: Padding
                                 }
                             }
                         }
-                        val enableFrequentlyUsed by viewModel.enableFrequentlyUsed.collectAsState()
-                        val frequentlyUsedRows by viewModel.frequentlyUsedRows.collectAsState()
+                        val enableFrequentlyUsed by viewModel.enableFrequentlyUsed.collectAsStateWithLifecycle()
+                        val frequentlyUsedRows by viewModel.frequentlyUsedRows.collectAsStateWithLifecycle()
                         AnimatedVisibility(showSettings) {
                             Surface(
                                 modifier = Modifier
@@ -650,9 +650,9 @@ fun GridItem(
 @Composable
 fun ShortcutPicker(viewModel: EditFavoritesSheetVM, paddingValues: PaddingValues) {
 
-    val hasShortcutPermission by remember { viewModel.hasShortcutPermission }.collectAsState(null)
+    val hasShortcutPermission by remember { viewModel.hasShortcutPermission }.collectAsStateWithLifecycle(null)
 
-    val shortcutActivities by remember(hasShortcutPermission) { viewModel.getShortcutActivities() }.collectAsState(
+    val shortcutActivities by remember(hasShortcutPermission) { viewModel.getShortcutActivities() }.collectAsStateWithLifecycle(
         emptyList()
     )
 
@@ -682,7 +682,7 @@ fun ShortcutPicker(viewModel: EditFavoritesSheetVM, paddingValues: PaddingValues
             }
         }
         items(shortcutActivities) {
-            val icon by remember(it) { it.getIcon(context) }.collectAsState(null)
+            val icon by remember(it) { it.getIcon(context) }.collectAsStateWithLifecycle(null)
             OutlinedCard(
                 modifier = Modifier
                     .fillMaxWidth()

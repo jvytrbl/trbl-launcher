@@ -13,7 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +28,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.launcher.search.unitconverter.getDimensionIcon
 import de.mm20.launcher2.unitconverter.Dimension
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object UnitConverterHelpSettingsRoute: NavKey
@@ -37,8 +37,8 @@ data object UnitConverterHelpSettingsRoute: NavKey
 fun UnitConverterHelpSettingsScreen() {
     val viewModel: UnitConverterSettingsScreenVM = viewModel()
 
-    val availableConverters by viewModel.availableConverters.collectAsState(emptyList())
-    val availableUnits by viewModel.availableUnits.collectAsState(emptyList())
+    val availableConverters by viewModel.availableConverters.collectAsStateWithLifecycle(emptyList())
+    val availableUnits by viewModel.availableUnits.collectAsStateWithLifecycle(emptyList())
 
     PreferenceScreen(
         title = stringResource(R.string.preference_search_unitconverter),

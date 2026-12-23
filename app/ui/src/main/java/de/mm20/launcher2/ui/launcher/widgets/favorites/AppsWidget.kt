@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -18,13 +17,14 @@ import de.mm20.launcher2.ui.common.FavoritesTagSelector
 import de.mm20.launcher2.ui.component.Banner
 import de.mm20.launcher2.ui.launcher.search.common.grid.SearchResultGrid
 import de.mm20.launcher2.widgets.AppsWidget
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun AppsWidget(widget: AppsWidget) {
     val viewModel: AppsWidgetVM = viewModel(key = "favorites-widget-${widget.id}")
-    val favorites by remember { viewModel.favorites }.collectAsState(emptyList())
-    val pinnedTags by viewModel.pinnedTags.collectAsState(emptyList())
-    val selectedTag by viewModel.selectedTag.collectAsState(null)
+    val favorites by remember { viewModel.favorites }.collectAsStateWithLifecycle(emptyList())
+    val pinnedTags by viewModel.pinnedTags.collectAsStateWithLifecycle(emptyList())
+    val selectedTag by viewModel.selectedTag.collectAsStateWithLifecycle(null)
 
     val customTags = widget.config.customTags && widget.config.tagList.isNotEmpty()
     val favoritesEditButton = !customTags && widget.config.editButton

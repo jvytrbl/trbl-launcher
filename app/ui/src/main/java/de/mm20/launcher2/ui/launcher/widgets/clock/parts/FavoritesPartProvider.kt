@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class FavoritesPartProvider : PartProvider, KoinComponent {
 
@@ -37,9 +37,9 @@ class FavoritesPartProvider : PartProvider, KoinComponent {
             uiSettings.gridSettings.map {
                 it.columnCount
             }
-        }.collectAsState(0)
-        val dockRows by uiSettings.dockRows.collectAsState(1)
-        val excludeCalendar by remember { widgetRepository.exists(CalendarWidget.Type) }.collectAsState(
+        }.collectAsStateWithLifecycle(0)
+        val dockRows by uiSettings.dockRows.collectAsStateWithLifecycle(1)
+        val excludeCalendar by remember { widgetRepository.exists(CalendarWidget.Type) }.collectAsStateWithLifecycle(
             true
         )
 
@@ -49,7 +49,7 @@ class FavoritesPartProvider : PartProvider, KoinComponent {
                 minPinnedLevel = PinnedLevel.FrequentlyUsed,
                 limit = columns * dockRows
             )
-        }.collectAsState(emptyList())
+        }.collectAsStateWithLifecycle(emptyList())
 
 
         Column(

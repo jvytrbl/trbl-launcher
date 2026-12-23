@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,8 +47,8 @@ fun WeatherIntegrationSettingsScreen() {
     val context = LocalContext.current
     val backStack = LocalBackStack.current
 
-    val availableProviders by viewModel.availableProviders.collectAsState(emptyList())
-    val weatherProvider by viewModel.weatherProvider.collectAsState()
+    val availableProviders by viewModel.availableProviders.collectAsStateWithLifecycle(emptyList())
+    val weatherProvider by viewModel.weatherProvider.collectAsStateWithLifecycle()
 
     val selectedProviderInfo by remember {
         derivedStateOf { availableProviders.find { it.id == weatherProvider } }
@@ -119,8 +118,8 @@ fun WeatherIntegrationSettingsScreen() {
                         enabled = false
                     )
                 } else {
-                    val hasPermission by viewModel.hasLocationPermission.collectAsState()
-                    val autoLocation by viewModel.autoLocation.collectAsState()
+                    val hasPermission by viewModel.hasLocationPermission.collectAsStateWithLifecycle()
+                    val autoLocation by viewModel.autoLocation.collectAsStateWithLifecycle()
                     GuardedPreference(
                         locked = hasPermission == false,
                         description = stringResource(R.string.missing_permission_auto_location),

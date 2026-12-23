@@ -1,7 +1,6 @@
 package de.mm20.launcher2.ui.settings.unitconverter
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -14,6 +13,7 @@ import de.mm20.launcher2.ui.component.preferences.SwitchPreference
 import de.mm20.launcher2.ui.locals.LocalBackStack
 import de.mm20.launcher2.ui.settings.locale.CurrencySettingsRoute
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object UnitConverterSettingsRoute: NavKey
@@ -29,7 +29,7 @@ fun UnitConverterSettingsScreen() {
     ) {
         item {
             PreferenceCategory {
-                val unitConverter by viewModel.unitConverter.collectAsState()
+                val unitConverter by viewModel.unitConverter.collectAsStateWithLifecycle()
                 SwitchPreference(
                     title = stringResource(R.string.preference_search_unitconverter),
                     summary = stringResource(R.string.preference_search_unitconverter_summary),
@@ -38,7 +38,7 @@ fun UnitConverterSettingsScreen() {
                         viewModel.setUnitConverter(it)
                     }
                 )
-                val currencyConverter by viewModel.currencyConverter.collectAsState()
+                val currencyConverter by viewModel.currencyConverter.collectAsStateWithLifecycle()
                 SwitchPreference(
                     title = stringResource(R.string.preference_search_currencyconverter),
                     summary = stringResource(R.string.preference_search_currencyconverter_summary),

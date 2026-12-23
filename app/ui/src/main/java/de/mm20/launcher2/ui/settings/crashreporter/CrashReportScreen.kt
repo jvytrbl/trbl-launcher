@@ -12,7 +12,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -26,6 +25,7 @@ import de.mm20.launcher2.crashreporter.CrashReportType
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data class CrashReportRoute(val fileName: String): NavKey
@@ -34,7 +34,7 @@ data class CrashReportRoute(val fileName: String): NavKey
 fun CrashReportScreen(fileName: String) {
     val viewModel: CrashReportScreenVM = viewModel()
     val context = LocalContext.current
-    val crashReport by remember(fileName) { viewModel.getCrashReport(fileName) }.collectAsState(null)
+    val crashReport by remember(fileName) { viewModel.getCrashReport(fileName) }.collectAsStateWithLifecycle(null)
     PreferenceScreen(
         title = when (crashReport?.type) {
             CrashReportType.Exception -> "Exception"

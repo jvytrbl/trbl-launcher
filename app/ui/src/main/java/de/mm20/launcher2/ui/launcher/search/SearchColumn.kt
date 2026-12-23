@@ -18,7 +18,6 @@ import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +62,7 @@ import de.mm20.launcher2.ui.theme.transparency.transparency
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.zip
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun SearchColumn(
@@ -82,17 +82,17 @@ fun SearchColumn(
     val viewModel: SearchVM = viewModel()
 
     val favoritesVM: SearchFavoritesVM = viewModel()
-    val favorites by favoritesVM.favorites.collectAsState(emptyList())
+    val favorites by favoritesVM.favorites.collectAsStateWithLifecycle(emptyList())
 
     val hideFavs by viewModel.hideFavorites
-    val favoritesEnabled by viewModel.favoritesEnabled.collectAsState(false)
-    val allAppsEnabled by viewModel.allAppsEnabled.collectAsState(false)
+    val favoritesEnabled by viewModel.favoritesEnabled.collectAsStateWithLifecycle(false)
+    val allAppsEnabled by viewModel.allAppsEnabled.collectAsStateWithLifecycle(false)
 
     val apps = viewModel.appResults
     val workApps = viewModel.workAppResults
     val privateApps = viewModel.privateSpaceAppResults
-    val profiles by viewModel.profiles.collectAsState(emptyList())
-    val profileStates by viewModel.profileStates.collectAsState(emptyMap())
+    val profiles by viewModel.profiles.collectAsStateWithLifecycle(emptyList())
+    val profileStates by viewModel.profileStates.collectAsStateWithLifecycle(emptyMap())
 
     val appShortcuts = viewModel.appShortcutResults
     val contacts = viewModel.contactResults
@@ -110,18 +110,18 @@ fun SearchColumn(
     val query by viewModel.searchQuery
     val isSearchEmpty by viewModel.isSearchEmpty
 
-    val missingCalendarPermission by viewModel.missingCalendarPermission.collectAsState(false)
-    val missingShortcutsPermission by viewModel.missingAppShortcutPermission.collectAsState(false)
-    val missingContactsPermission by viewModel.missingContactsPermission.collectAsState(false)
-    val missingLocationPermission by viewModel.missingLocationPermission.collectAsState(false)
-    val missingFilesPermission by viewModel.missingFilesPermission.collectAsState(false)
-    val hasProfilesPermission by viewModel.hasProfilesPermission.collectAsState(false)
+    val missingCalendarPermission by viewModel.missingCalendarPermission.collectAsStateWithLifecycle(false)
+    val missingShortcutsPermission by viewModel.missingAppShortcutPermission.collectAsStateWithLifecycle(false)
+    val missingContactsPermission by viewModel.missingContactsPermission.collectAsStateWithLifecycle(false)
+    val missingLocationPermission by viewModel.missingLocationPermission.collectAsStateWithLifecycle(false)
+    val missingFilesPermission by viewModel.missingFilesPermission.collectAsStateWithLifecycle(false)
+    val hasProfilesPermission by viewModel.hasProfilesPermission.collectAsStateWithLifecycle(false)
 
-    val pinnedTags by favoritesVM.pinnedTags.collectAsState(emptyList())
-    val selectedTag by favoritesVM.selectedTag.collectAsState(null)
-    val compactTags by favoritesVM.compactTags.collectAsState(false)
-    val favoritesEditButton by favoritesVM.showEditButton.collectAsState(false)
-    val favoritesTagsExpanded by favoritesVM.tagsExpanded.collectAsState(false)
+    val pinnedTags by favoritesVM.pinnedTags.collectAsStateWithLifecycle(emptyList())
+    val selectedTag by favoritesVM.selectedTag.collectAsStateWithLifecycle(null)
+    val compactTags by favoritesVM.compactTags.collectAsStateWithLifecycle(false)
+    val favoritesEditButton by favoritesVM.showEditButton.collectAsStateWithLifecycle(false)
+    val favoritesTagsExpanded by favoritesVM.tagsExpanded.collectAsStateWithLifecycle(false)
 
     val expandedCategory: SearchCategory? by viewModel.expandedCategory
 

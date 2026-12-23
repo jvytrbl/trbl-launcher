@@ -21,7 +21,6 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +46,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.component.preferences.SwitchPreference
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object HiddenItemsSettingsRoute: NavKey
@@ -57,10 +57,10 @@ fun HiddenItemsSettingsScreen() {
 
     val density = LocalDensity.current
 
-    val apps by viewModel.allApps.collectAsState()
-    val other by viewModel.hiddenItems.collectAsState()
+    val apps by viewModel.allApps.collectAsStateWithLifecycle()
+    val other by viewModel.hiddenItems.collectAsStateWithLifecycle()
 
-    val showButton by viewModel.hiddenItemsButton.collectAsState()
+    val showButton by viewModel.hiddenItemsButton.collectAsStateWithLifecycle()
 
     PreferenceScreen(
         title = stringResource(R.string.preference_hidden_items),
@@ -86,11 +86,11 @@ fun HiddenItemsSettingsScreen() {
         itemsIndexed(apps, key = { i, it -> it.key }) { i, searchable ->
             val icon by remember(searchable.key) {
                 viewModel.getIcon(searchable, with(density) { 32.dp.roundToPx() })
-            }.collectAsState(null)
+            }.collectAsStateWithLifecycle(null)
 
             val visibility by remember(searchable.key) {
                 viewModel.getVisibility(searchable)
-            }.collectAsState(null)
+            }.collectAsStateWithLifecycle(null)
 
             var showDropdown by remember { mutableStateOf(false) }
 
@@ -151,11 +151,11 @@ fun HiddenItemsSettingsScreen() {
         itemsIndexed(other, key = { i, it -> it.key }) { i, searchable ->
             val icon by remember(searchable.key) {
                 viewModel.getIcon(searchable, with(density) { 32.dp.roundToPx() })
-            }.collectAsState(null)
+            }.collectAsStateWithLifecycle(null)
 
             val visibility by remember(searchable.key) {
                 viewModel.getVisibility(searchable)
-            }.collectAsState(null)
+            }.collectAsStateWithLifecycle(null)
 
             var showDropdown by remember { mutableStateOf(false) }
 

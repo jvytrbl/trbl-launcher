@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.FrameMetrics
 import android.view.Window
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -53,6 +54,31 @@ object PerformanceMonitor {
     private var lastKeystroke = 0L
     private var pendingKeystroke = 0L
     private var notificationUpdates = 0
+
+    /** Processor time of each thread when recording started, by thread id, in clock ticks */
+    private var threadBaseline: Map<String, Long> = emptyMap()
+
+    /** Name and processor time in clock ticks of each of the launcher's threads */
+    private fun threadTimes(): Map<String, Pair<String, Long>> {
+        val tasks = File("/proc/self/task").listFiles() ?: return emptyMap()
+        return tasks.mapNotNull { task ->
+            try {
+                val stat = File(task, "stat").readText()
+                // The name is in parentheses and may contain spaces
+                val name = stat.substring(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
+                val fields = stat.substring(stat.lastIndexOf(')') + 2).split(' ')
+                // utime and stime are fields 14 and 15 of the whole line
+                val ticks = fields[11].toLong() + fields[12].toLong()
+                task.name to (name to ticks)
+            } catch (_: Exception) {
+                null
+            }
+        }.toMap()
+    }
+
+    private fun takeThreadBaseline() {
+        threadBaseline = threadTimes().mapValues { it.value.second }
+    }
     private var attached = mutableSetOf<Int>()
 
     /** How long the screen shows each frame, from the display's refresh rate */
@@ -107,6 +133,7 @@ object PerformanceMonitor {
         else @Suppress("DEPRECATION") activity.windowManager.defaultDisplay.refreshRate
         frameBudgetNanos = (1_000_000_000L / refresh.coerceAtLeast(30f)).toLong()
         window.addOnFrameMetricsAvailableListener(listener, handler)
+        if (threadBaseline.isEmpty()) takeThreadBaseline()
         scheduleSampling(activity.applicationContext)
     }
 
@@ -191,6 +218,7 @@ object PerformanceMonitor {
             notificationUpdates = 0
             pendingKeystroke = 0L
         }
+        takeThreadBaseline()
     }
 
     private var sampling = false
@@ -275,6 +303,19 @@ object PerformanceMonitor {
                 val sorted = searches.sorted()
                 appendLine("- Key press to results, last ${sorted.size}: median ${sorted[sorted.size / 2]} ms, slowest ${sorted.last()} ms")
             }
+            appendLine()
+            appendLine("## Busiest parts (processor time while recording)")
+            // Threads with the same name, such as a pool's, are added up
+            val byName = threadTimes().entries
+                .groupBy({ it.value.first.replace(Regex("[-#:]?\\d+$"), "") }) { (id, value) ->
+                    value.second - (threadBaseline[id] ?: 0L)
+                }
+                .mapValues { it.value.sum() }
+                .filter { it.value > 0 }
+                .entries.sortedByDescending { it.value }
+                .take(10)
+            if (byName.isEmpty()) appendLine("- Nothing measured")
+            for ((name, ticks) in byName) appendLine("- $name: ${ticks * 10} ms")
             appendLine()
             appendLine("## Over time (per minute, newest last)")
             appendLine("| Min | Frames | Slow | Java MB | Total MB | CPU ms | Notif. | Keys |")

@@ -1,7 +1,6 @@
 package de.mm20.launcher2.ui.settings.wikipedia
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -12,6 +11,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.component.preferences.SwitchPreference
 import de.mm20.launcher2.ui.component.preferences.TextPreference
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object WikipediaSettingsRoute: NavKey
@@ -22,7 +22,7 @@ fun WikipediaSettingsScreen() {
     PreferenceScreen(title = stringResource(R.string.preference_search_wikipedia)) {
         item {
             PreferenceCategory {
-                val wikipedia by viewModel.wikipedia.collectAsState()
+                val wikipedia by viewModel.wikipedia.collectAsStateWithLifecycle()
                 SwitchPreference(
                     title = stringResource(R.string.preference_search_wikipedia),
                     summary = stringResource(R.string.preference_search_wikipedia_summary),
@@ -31,7 +31,7 @@ fun WikipediaSettingsScreen() {
                         viewModel.setWikipedia(it)
                     }
                 )
-                val customUrl by viewModel.customUrl.collectAsState()
+                val customUrl by viewModel.customUrl.collectAsStateWithLifecycle()
                 TextPreference(
                     title = stringResource(R.string.preference_wikipedia_customurl),
                     value = customUrl ?: "",

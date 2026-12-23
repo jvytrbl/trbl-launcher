@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -23,6 +22,7 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.component.preferences.SwitchPreference
 import kotlinx.serialization.Serializable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Serializable
 data object FeedIntegrationSettingsRoute : NavKey
@@ -32,8 +32,8 @@ fun FeedIntegrationSettingsScreen() {
     val context = LocalContext.current
 
     val viewModel: FeedIntegrationSettingsScreenVM = viewModel()
-    val selectedProvider by viewModel.providerPackage.collectAsState(null)
-    val feedEnabled by viewModel.feedEnabled.collectAsState(null)
+    val selectedProvider by viewModel.providerPackage.collectAsStateWithLifecycle(null)
+    val feedEnabled by viewModel.feedEnabled.collectAsStateWithLifecycle(null)
 
     val providers = remember { viewModel.getFeedProviders(context) }
     PreferenceScreen(
