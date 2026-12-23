@@ -50,8 +50,14 @@ internal data class PhoneSpeed(
         private var result = 0
 
         private fun calculate() {
-            var x = 1
-            for (i in 0 until 1_000_000) x = x * 1103515245 + 12345 + i
+            // Each step needs the one before and cannot be shortened to a formula, which Android's
+            // compiler did with a simpler calculation: it then took no time at all
+            var x = result or 1
+            repeat(1_000_000) {
+                x = x xor (x shl 13)
+                x = x xor (x ushr 17)
+                x = x xor (x shl 5)
+            }
             // Kept, or the loop could be left out as useless
             result = x
         }
