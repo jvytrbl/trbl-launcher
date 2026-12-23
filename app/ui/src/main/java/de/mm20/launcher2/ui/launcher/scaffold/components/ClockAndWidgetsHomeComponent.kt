@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,7 @@ import de.mm20.launcher2.preferences.WidgetScreenTarget
 import de.mm20.launcher2.preferences.ui.ClockWidgetSettings
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.ktx.toDp
+import de.mm20.launcher2.ui.launcher.homepages.HomePages
 import de.mm20.launcher2.ui.launcher.scaffold.LauncherScaffoldState
 import de.mm20.launcher2.ui.launcher.widgets.WidgetColumn
 import de.mm20.launcher2.ui.launcher.widgets.clock.ClockWidget
@@ -51,12 +53,16 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
     private var editMode by mutableStateOf(false)
     private val scrollState = ScrollState(0)
 
+    /** 0 for the clock and widgets page, then the app pages */
+    private var currentPage by mutableIntStateOf(0)
+
+    // The app pages do not scroll up or down, so swipes there always reach the gestures
     override val isAtTop: State<Boolean?> = derivedStateOf {
-        !scrollState.canScrollBackward
+        currentPage > 0 || !scrollState.canScrollBackward
     }
 
     override val isAtBottom: State<Boolean?> = derivedStateOf {
-        !scrollState.canScrollForward || scrollState.value == 0
+        currentPage > 0 || !scrollState.canScrollForward || scrollState.value == 0
     }
 
     override val drawBackground: Boolean = false
@@ -94,12 +100,22 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             }
         }
 
+        HomePages(
+            modifier = modifier,
+            insets = insets,
+            onEditModeChange = { on ->
+                scope.launch { if (on) state.lock(hideSearchBar = true) else state.unlock() }
+            },
+            onPageChange = { currentPage = it },
+        ) { extraBottom ->
         Column(
-            modifier = modifier
+            modifier = Modifier
+                .fillMaxSize()
                 .verticalScroll(scrollState, enabled = !state.isDragged)
                 .padding(horizontal = 8.dp)
                 .padding(top = topPadding)
-                .padding(insets),
+                .padding(insets)
+                .padding(bottom = extraBottom),
         ) {
             val bottomPadding by animateDpAsState(
                 if (fillHeight == true && scrollState.value == 0) insets.calculateBottomPadding()
@@ -112,7 +128,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                     then if (fillHeight == true) {
                         Modifier
                             .padding(bottom = bottomPadding)
-                            .height(state.size.height.toDp() - insets.calculateTopPadding() - insets.calculateBottomPadding())
+                            .height(state.size.height.toDp() - insets.calculateTopPadding() - insets.calculateBottomPadding() - extraBottom)
                 } else Modifier,
                 editMode = editMode,
                 fillScreenHeight = fillHeight == true,
@@ -127,6 +143,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                 },
                 parentId = WidgetScreenTarget.Default.id.toString(),
             )
+        }
         }
         if (editMode) {
             BackHandler {

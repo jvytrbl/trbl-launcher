@@ -1091,6 +1091,12 @@
     <string name="player_lyrics_not_found">No lyrics found</string>
     <string name="player_lyrics_error">Couldn\'t load the lyrics. Tap to try again.</string>
     <string name="player_playing_from">Playing from</string>
+    <string name="home_page_number">Page %1$d</string>
+    <string name="home_dock">Dock</string>
+    <string name="home_remove">Remove</string>
+    <string name="home_add_to_home">Add to home</string>
+    <string name="home_added">Added to page %1$d</string>
+    <string name="home_already_added">Already on your home pages</string>
     <string name="player_lyrics_settings">Lyrics settings</string>
     <string name="player_lyrics_reset">Reset</string>
     <string name="player_lyrics_preview">Every light is turning gold</string>

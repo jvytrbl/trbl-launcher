@@ -1260,7 +1260,7 @@ internal fun LauncherScaffold(
                     source: NestedScrollSource
                 ): Offset {
                     if (source == NestedScrollSource.UserInput) {
-                        swipe.scrolled += consumed.y.absoluteValue
+                        swipe.scrolled += consumed.y.absoluteValue + consumed.x.absoluteValue
                         val isChangingPage = state.currentProgress != 0f && state.currentProgress != 1f
                         if (swipe.scrolled > scrollSlop && !isChangingPage) return Offset.Zero
                         state.onDrag(available)

@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.search.apps
 
+import android.widget.Toast
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
@@ -60,6 +61,8 @@ import de.mm20.launcher2.search.Application
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.Badge
 import de.mm20.launcher2.ui.component.DefaultToolbarAction
+import de.mm20.launcher2.ui.launcher.homepages.HomeLayoutStore
+import de.mm20.launcher2.ui.launcher.homepages.HomeSlot
 import de.mm20.launcher2.ui.component.ShapedLauncherIcon
 import de.mm20.launcher2.ui.component.SubmenuToolbarAction
 import de.mm20.launcher2.ui.component.Toolbar
@@ -400,6 +403,29 @@ fun AppItem(
                                 })
                         }
                         toolbarActions.add(favAction)
+                    }
+
+                    if (!app.isPrivate) {
+                        val homeLayout by HomeLayoutStore.layout.collectAsState()
+                        val onHome = homeLayout?.find(app.key) != null
+                        val alreadyText = stringResource(R.string.home_already_added)
+                        val addedText = stringResource(R.string.home_added)
+                        toolbarActions.add(
+                            DefaultToolbarAction(
+                                label = stringResource(R.string.home_add_to_home),
+                                icon = R.drawable.home_24px,
+                            ) {
+                                HomeLayoutStore.init(context)
+                                val current = HomeLayoutStore.layout.value
+                                if (onHome || current == null) {
+                                    Toast.makeText(context, alreadyText, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    HomeLayoutStore.update { it.addToEnd(app.key) }
+                                    // Page 1 is the clock page, so the first app page is page 2
+                                    val page = (current.addToEnd(app.key).find(app.key) as? HomeSlot.Cell)?.page ?: 0
+                                    Toast.makeText(context, addedText.format(page + 2), Toast.LENGTH_SHORT).show()
+                                }
+                            })
                     }
 
                     if (!app.isPrivate) {

@@ -1,0 +1,147 @@
+package de.mm20.launcher2.ui.launcher.homepages
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** Pixel launcher's default grid */
+const val HomeColumns = 4
+const val HomeRows = 5
+const val HomeCells = HomeColumns * HomeRows
+const val DockSize = 5
+
+/** Something placed on an app page or in the dock, referenced by the key of its searchable */
+@Serializable
+sealed interface HomeItem {
+    val keys: List<String>
+
+    @Serializable
+    @SerialName("app")
+    data class App(val key: String) : HomeItem {
+        override val keys get() = listOf(key)
+    }
+
+    @Serializable
+    @SerialName("folder")
+    data class Folder(val name: String, override val keys: List<String>) : HomeItem
+}
+
+@Serializable
+data class HomePage(val cells: List<HomeItem?> = List(HomeCells) { null })
+
+/** A place where an item can be: a cell of an app page (pages counted from 0) or a dock slot */
+sealed interface HomeSlot {
+    data class Cell(val page: Int, val index: Int) : HomeSlot
+    data class Dock(val index: Int) : HomeSlot
+}
+
+/**
+ * The app pages that come after the clock and widgets page, and the dock.
+ * @param known keys of the apps seen at the last sync, to tell newly installed apps apart
+ */
+@Serializable
+data class HomeLayout(
+    val pages: List<HomePage> = listOf(HomePage()),
+    val dock: List<HomeItem?> = List(DockSize) { null },
+    val known: Set<String> = emptySet(),
+    val seeded: Boolean = false,
+) {
+    operator fun get(slot: HomeSlot): HomeItem? = when (slot) {
+        is HomeSlot.Cell -> pages.getOrNull(slot.page)?.cells?.getOrNull(slot.index)
+        is HomeSlot.Dock -> dock.getOrNull(slot.index)
+    }
+
+    fun with(slot: HomeSlot, item: HomeItem?): HomeLayout = when (slot) {
+        is HomeSlot.Cell -> copy(pages = pages.mapIndexed { p, page ->
+            if (p != slot.page) page
+            else page.copy(cells = page.cells.mapIndexed { i, c -> if (i == slot.index) item else c })
+        })
+
+        is HomeSlot.Dock -> copy(dock = dock.mapIndexed { i, c -> if (i == slot.index) item else c })
+    }
+
+    /** Moves the item at [from] to [to]. An item that is already there takes its place. */
+    fun move(from: HomeSlot, to: HomeSlot): HomeLayout {
+        if (from == to) return this
+        val item = this[from] ?: return this
+        if (to is HomeSlot.Cell && to.page !in pages.indices) return this
+        return with(from, this[to]).with(to, item)
+    }
+
+    fun remove(slot: HomeSlot): HomeLayout = with(slot, null)
+
+    /** Where the app is, if it is placed anywhere, folders included */
+    fun find(key: String): HomeSlot? {
+        dock.forEachIndexed { i, item -> if (item != null && key in item.keys) return HomeSlot.Dock(i) }
+        pages.forEachIndexed { p, page ->
+            page.cells.forEachIndexed { i, item -> if (item != null && key in item.keys) return HomeSlot.Cell(p, i) }
+        }
+        return null
+    }
+
+    fun addPage(): HomeLayout = copy(pages = pages + HomePage())
+
+    /** Puts [key] in the first free cell of the last page, or on a new page if that one is full */
+    fun addToEnd(key: String): HomeLayout {
+        if (find(key) != null) return this
+        val last = pages.lastOrNull()
+        val free = last?.cells?.indexOfFirst { it == null } ?: -1
+        val layout = if (last == null || free < 0) addPage() else this
+        val page = layout.pages.lastIndex
+        val index = layout.pages[page].cells.indexOfFirst { it == null }
+        return layout.with(HomeSlot.Cell(page, index), HomeItem.App(key))
+    }
+
+    /** Removes empty pages, but keeps one */
+    fun withoutEmptyPages(): HomeLayout {
+        val kept = pages.filter { page -> page.cells.any { it != null } }
+        return copy(pages = kept.ifEmpty { listOf(HomePage()) })
+    }
+
+    /** Drops apps that are not installed anymore. A folder with one app left becomes that app. */
+    fun keepOnly(installed: Set<String>): HomeLayout {
+        fun clean(item: HomeItem?): HomeItem? = when (item) {
+            null -> null
+            is HomeItem.App -> item.takeIf { it.key in installed }
+            is HomeItem.Folder -> {
+                val keys = item.keys.filter { it in installed }
+                when (keys.size) {
+                    0 -> null
+                    1 -> HomeItem.App(keys.single())
+                    else -> item.copy(keys = keys)
+                }
+            }
+        }
+        return copy(
+            pages = pages.map { page -> page.copy(cells = page.cells.map(::clean)) },
+            dock = dock.map(::clean),
+        )
+    }
+
+    /**
+     * Brings the layout up to date with the installed apps.
+     * The first time, the dock gets up to five [favorites] and the pages get all other apps, A to Z.
+     * Later, newly installed apps go on the last page, as on the Pixel launcher.
+     * @param installed every installed app, hidden ones included
+     * @param visible the apps that may be placed, sorted by name
+     */
+    fun sync(installed: Set<String>, visible: List<String>, favorites: List<String>): HomeLayout {
+        if (!seeded) {
+            val dockKeys = favorites.filter { it in visible }.distinct().take(DockSize)
+            val rest = visible.filter { it !in dockKeys }
+            val pages = rest.chunked(HomeCells).map { chunk ->
+                HomePage(List(HomeCells) { i -> chunk.getOrNull(i)?.let { HomeItem.App(it) } })
+            }
+            return HomeLayout(
+                pages = pages.ifEmpty { listOf(HomePage()) },
+                dock = List(DockSize) { i -> dockKeys.getOrNull(i)?.let { HomeItem.App(it) } },
+                known = installed,
+                seeded = true,
+            )
+        }
+        var layout = keepOnly(installed)
+        for (key in visible) {
+            if (key !in known) layout = layout.addToEnd(key)
+        }
+        return layout.copy(known = installed)
+    }
+}
