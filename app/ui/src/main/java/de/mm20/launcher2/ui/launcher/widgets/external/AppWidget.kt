@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.widgets.external
 
+import de.mm20.launcher2.widgets.TrblwaveWidget
 import de.mm20.launcher2.widgets.PhoneStatusWidget
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle
@@ -87,6 +88,7 @@ fun AppWidget(
                     is AppsWidget -> it.copy(id = widget.id)
                     is NotesWidget -> it.copy(id = widget.id)
                     is PhoneStatusWidget -> it.copy(id = widget.id)
+                    is TrblwaveWidget -> it.copy(id = widget.id)
                 }
                 onWidgetUpdate(updatedWidget)
                 replaceWidget = false

@@ -37,6 +37,13 @@ class NotificationRepository {
         return notification1.key == notification2.key
     }
 
+    /** The notification with everything in it, such as its buttons. Asks Android each time. */
+    fun getActiveNotification(key: String): android.app.Notification? = try {
+        NotificationService.getInstance()?.getActiveNotifications(arrayOf(key))?.firstOrNull()?.notification
+    } catch (_: SecurityException) {
+        null
+    }
+
     fun cancelNotification(notification: Notification) {
         NotificationService.getInstance()?.cancelNotification(notification.key)
     }

@@ -1,5 +1,6 @@
 package de.mm20.launcher2.services.widgets
 
+import de.mm20.launcher2.widgets.TrblwaveWidget
 import de.mm20.launcher2.widgets.PhoneStatusWidget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -74,6 +75,10 @@ class WidgetsService(
             BuiltInWidgetInfo(
                 type = PhoneStatusWidget.Type,
                 label = context.getString(R.string.widget_name_phone_status),
+            ),
+            BuiltInWidgetInfo(
+                type = TrblwaveWidget.Type,
+                label = context.getString(R.string.widget_name_trblwave),
             ),
         )
     }

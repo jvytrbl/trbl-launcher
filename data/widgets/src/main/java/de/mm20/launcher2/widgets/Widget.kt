@@ -69,6 +69,7 @@ sealed class Widget {
                 }
 
                 PhoneStatusWidget.Type -> PhoneStatusWidget(entity.id)
+                TrblwaveWidget.Type -> TrblwaveWidget(entity.id)
 
                 else -> null
             }
