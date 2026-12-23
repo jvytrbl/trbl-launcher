@@ -1,107 +1,99 @@
+![Orbl, a smoky, liquid-glass Android launcher](assets/readme/banner.png)
+
 # Orbl
 
-**Orb**it + tr**bl**: a personal Android launcher with a smoky, liquid-glass look, built on top of
-[Kvaesitso](https://github.com/MM2-0/Kvaesitso). It adds home pages, a music experience with synced
-lyrics, and a calmer, minimal style, and leaves out what a personal launcher does not need.
+**Orb**it + tr**bl**. A personal Android launcher with home pages, synced lyrics and a calm,
+smoky-glass look, built on top of [Kvaesitso](https://github.com/MM2-0/Kvaesitso).
 
-Made for a Google Pixel 7, it runs on Android 8.0 or higher.
+Made and tuned for a Google Pixel 7. Runs on Android 8.0 or higher; the full glass effect needs
+Android 13.
 
-## What's different from Kvaesitso
+| Phone status widget | trblwave widget |
+|---|---|
+| ![Battery, storage, memory, connection, screen time and data use on glass cards of several sizes](assets/readme/phone-status.png) | ![The current sound with on, off and Normal buttons](assets/readme/trblwave.png) |
 
-### Home pages
-- **Page 1** is a clean overview: clock and your widgets, ending above the page dots.
-- **App pages** after it hold a 4 × 6 grid of apps. The rows fill the page down to the dots.
-- **Dock** with up to 5 apps, the same on every app page. It slides away on page 1.
-- **Folders:** drop an app onto another to make one, then tap the name to rename it.
-- **Rearranging:** hold an app or an empty spot. Drag apps between cells, pages and the dock. Hold
-  at the screen edge to go to the next page; past the last page, a new one is added. Drag onto
-  Remove, App info or Uninstall at the top.
-- **Drag from the app list** straight onto a page, or use **Add to home** in an app's menu.
-- **Widgets on app pages**, from the launcher or other apps, in any size. Resize them with the
-  corner handle and move them by holding. Apps under a widget move to free spots.
-- **Home button** always goes back to page 1.
+<sub>Drawn by the app's own code, with example values.</sub>
+
+## Features
+
+### Home
+- **Page 1** for the clock and your widgets, **app pages** with a 4 × 6 grid, and a **dock** for five
+  apps.
+- **Folders** that grow out of their icon. Drop one app on another to make one, tap the name to
+  rename it.
+- **Drag and drop** between cells, pages, folders and the dock, or straight from the app list.
+- **Widgets of any size** on every page. Apps under them move aside.
+- **Smoke mono icons:** white symbols on dark circles, also for apps without a one-colour icon.
 
 ### App list
-- All apps on one sheet of smoky glass, grouped by first letter. Slide along the letters on the
-  right to jump.
-- **Search finds apps, and only apps.** Kvaesitso's search for files, contacts, events, places,
-  Wikipedia, websites and units is removed, with its permissions.
-
-### Widgets
-- **Phone status:** battery, storage, memory, connection, screen time and data use, more of it the
-  larger the widget.
-- **trblwave:** the current sound of the [trblwave](https://github.com/jvytrbl/sound-equalizer)
-  equalizer, with on/off and Normal.
-- **Other apps' widgets as smoke glass:** dark, light and colourful ones. Pictures keep their
-  colours. Turn it off under Settings → Home screen → Smoke glass widgets.
-
-### Smoke mono icons
-White symbols on dark smoky circles, with a fine rim and a soft shadow, on the home pages, dock and
-folders. Apps without a one-colour icon get a silhouette in the same style. The app list keeps the
-apps' own colours. Turn it off under Settings → Home screen → Home page icons.
+- One sheet of smoky glass, grouped by letter. Slide along the letters on the right to jump.
+- Search finds apps, and only apps.
 
 ### Music
-- **Glass music card** on page 1, and a **mini music bar** above the dots on the app pages.
-- **Music player:** a full-screen player with a sharp cover, "Playing from" (playlist or player),
-  shuffle, repeat and output device, on slowly flowing colours taken from the cover.
-- **Synced lyrics** with a word-by-word glow. Tap a line to jump to it.
-- **Lyrics settings:** text size, font, glow strength and background motion (or none).
-- **Lyrics page:** while music plays or is paused, a page left of page 1 shows the lyrics
-  centred, the current line large with the lines around it fading out, and one slim pill of
-  controls. It has no search bar.
+- A glass music card, a mini bar on the app pages, and a full-screen player with colours that flow
+  from the cover.
+- **Synced lyrics**, word by word where available, with their own page left of page 1 while music
+  plays. Text size, font, glow and motion can be changed.
 
-### Glass and wallpaper
-- Glass cards and dock that blur the wallpaper behind them.
-- **Your glass:** sliders for smoke, blur and colour tint, with a live preview, under Settings → Home
-  screen → Wallpaper.
-- The wallpaper is picked with the launcher's own picker and cropper (search bar menu →
-  Wallpaper). The launcher tells you if the wallpaper was changed somewhere else.
+### Glass
+- Cards, dock and app list blur the wallpaper behind them, with a lens effect at the edge.
+- Sliders for **smoke, blur and colour tint**, with a live preview.
+- Other apps' widgets can become smoke glass too. Their pictures keep their colours.
 
-### Smoother
-- Icons on the home pages load only while shown, and the screens stop listening for updates while
-  the launcher is in the background.
-- Calmer swipe detection: scrolling page 1 no longer opens search by accident, and widgets with a
-  search field don't open the keyboard by themselves.
-- The charging animation is off by default. It can be turned on again in Settings.
+### Widgets of its own
+- **Phone status:** battery, storage, memory, connection, screen time and data use. The larger it
+  is, the more it shows.
+- **trblwave:** on, off and Normal for the
+  [trblwave](https://github.com/jvytrbl/sound-equalizer) equalizer.
 
-### Private and safe
-- No access to files, contacts, calls or exact location. Only encrypted internet connections.
-- No calendar, location, notification or usage access unless you allow it.
+## Privacy
 
-### Diagnostics
-Settings → Diagnostics records smoothness per screen, memory, processor time per minute and per
-part of the launcher, notification updates, search speed, and how warm and fast the phone itself is. **Copy** or **Share** gives a plain
-text report.
+- No access to files, contacts, calls or your exact location.
+- Calendar, approximate location, notifications and usage access are optional. You are asked, or
+  turn them on yourself, only for the features that need them.
+- Connections are encrypted. To find lyrics, the title, artist, album and length of the song are
+  sent to LRCLIB and Better Lyrics.
+- No ads, no tracking, no account.
 
 ## Installation
 
-Download the APK and open it on your phone. Android asks you to allow installs from that app the
-first time. Then set Orbl as your home app (Settings → Apps → Default apps → Home app).
+There is no public download yet. To try Orbl, build it yourself, see below. Then set it as your home
+app: Settings → Apps → Default apps → Home app.
 
-The app id is `com.jvytrbl.launcher.release`, so it installs next to Kvaesitso, not over it.
+It installs next to Kvaesitso, not over it.
 
 ## Building
 
+You need JDK 17 or newer and the Android SDK.
+
 ```
-./gradlew :app:app:assembleDefaultRelease
+./gradlew :app:app:assembleDefaultDebug
 ```
 
-The APK is written to `app/app/build/outputs/apk/default/release/`. A release build needs your
-own signing key, which is never committed.
+For a release build, use `:app:app:assembleDefaultRelease` with your own signing key. Keys are never
+part of this repository.
+
+| Folder | What is in it |
+|---|---|
+| `app/ui` | Everything you see: home pages, app list, player, widgets, settings |
+| `core` | Shared basics: preferences, permissions, strings |
+| `data` | Apps, calendar, weather, widgets, notifications |
+| `services` | Icons, music and lyrics, badges, search |
+
+If something feels slow, **Settings → Diagnostics** makes a report you can copy: smoothness per
+screen, memory, processor time, and how warm the phone is.
 
 ## Thanks to
 
-- [Kvaesitso](https://github.com/MM2-0/Kvaesitso) by MM2-0 and its contributors, which this
-  launcher is built on
-- [LRCLIB](https://lrclib.net) and [Better Lyrics](https://docs.betterlyrics.org) for synced lyrics
-- [@EliotAku](https://github.com/EliotAku) for Kvaesitso's app icon
+- [Kvaesitso](https://github.com/MM2-0/Kvaesitso) by MM2-0 and its contributors, which Orbl is built
+  on. If you like Orbl, consider [sponsoring MM2-0](https://github.com/sponsors/MM2-0).
+- [LRCLIB](https://lrclib.net) and [Better Lyrics](https://docs.betterlyrics.org) for synced lyrics.
 
 ## License
 
-This software is free software licensed under the GNU General Public License 3.0, like Kvaesitso.
+Free software under the [GNU General Public License 3.0](LICENSE.txt), like Kvaesitso.
 
 ```
-
 Copyright (C) 2021–2026 MM2-0 and the Kvaesitso contributors
 Modifications copyright (C) 2026 the Orbl contributors
 
