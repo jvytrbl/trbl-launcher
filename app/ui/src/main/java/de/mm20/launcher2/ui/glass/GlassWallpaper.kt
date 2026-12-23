@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.glass
 
+import androidx.core.content.edit
 import android.app.WallpaperManager
 import android.content.Context
 import android.content.res.Resources
@@ -64,13 +65,53 @@ object GlassWallpaperStore {
     private val _wallpaper = MutableStateFlow<GlassWallpaper?>(null)
     val wallpaper: StateFlow<GlassWallpaper?> = _wallpaper.asStateFlow()
 
+    private const val PREFS = "glass"
+    private const val KEY_ENABLED = "enabled"
+    private const val KEY_WALLPAPER_ID = "wallpaper_id"
+
+    private val _hasPicture = MutableStateFlow(false)
+
+    /** Whether there is a saved picture, also while the glass is turned off */
+    val hasPicture: StateFlow<Boolean> = _hasPicture.asStateFlow()
+
+    private fun preferences(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * Turns the glass on or off. The picture is kept, so that it can be turned on again.
+     * Returns false if there is no picture to turn it on with.
+     */
+    suspend fun setEnabled(context: Context, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val file = file(context)
+            _hasPicture.value = file.exists()
+            if (!enabled) {
+                preferences(context).edit { putBoolean(KEY_ENABLED, false) }
+                _wallpaper.value = null
+                loaded = true
+                return@withLock true
+            }
+            val image = (if (file.exists()) BitmapFactory.decodeFile(file.path) else null) ?: return@withLock false
+            preferences(context).edit { putBoolean(KEY_ENABLED, true) }
+            _wallpaper.value = create(image)
+            loaded = true
+            true
+        }
+    }
+
+    /** Whether the phone's wallpaper is certainly not the saved picture any more */
+    fun isOutdated(context: Context): Boolean {
+        val saved = preferences(context).getInt(KEY_WALLPAPER_ID, 0)
+        return saved > 0 && WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM) != saved
+    }
+
     /** Loads the saved wallpaper, if there is one. Only does work on the first call. */
     suspend fun load(context: Context) = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (loaded) return@withLock
             loaded = true
             val file = file(context)
-            if (!file.exists()) return@withLock
+            _hasPicture.value = file.exists()
+            if (!file.exists() || !preferences(context).getBoolean(KEY_ENABLED, true)) return@withLock
             val image = BitmapFactory.decodeFile(file.path)
             if (image == null) {
                 Log.e("GlassWallpaper", "Saved wallpaper could not be decoded")
@@ -97,8 +138,9 @@ object GlassWallpaperStore {
         if (!save(appContext, image)) return false
         scope.launch {
             try {
-                WallpaperManager.getInstance(appContext)
+                val id = WallpaperManager.getInstance(appContext)
                     .setBitmap(image, null, true, WallpaperManager.FLAG_SYSTEM)
+                preferences(appContext).edit { putInt(KEY_WALLPAPER_ID, id) }
             } catch (e: Exception) {
                 Log.e("GlassWallpaper", "System wallpaper could not be set", e)
                 withContext(Dispatchers.Main) {
@@ -126,6 +168,9 @@ object GlassWallpaperStore {
                     }
                     if (!tempFile.renameTo(file)) throw IOException("Wallpaper could not be saved")
                     _wallpaper.value = create(image)
+                    // Choosing a picture turns the glass on
+                    preferences(context).edit { putBoolean(KEY_ENABLED, true).putInt(KEY_WALLPAPER_ID, 0) }
+                    _hasPicture.value = true
                     loaded = true
                     true
                 } catch (e: IOException) {
@@ -135,13 +180,6 @@ object GlassWallpaperStore {
                 }
             }
         }
-
-    suspend fun clear(context: Context) = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            file(context).delete()
-            _wallpaper.value = null
-        }
-    }
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
 

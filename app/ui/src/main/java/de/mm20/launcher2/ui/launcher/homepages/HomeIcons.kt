@@ -62,6 +62,7 @@ object HomeIconStyle {
 private val SmokeCircle = Color(0xD6060609)
 private val SmokeRim = Color.White.copy(alpha = 0.24f)
 private val SmokeSymbol = Pair(Color.White, Color.Transparent)
+private val SmokeBadge = Pair(Color.White, Color.Black)
 
 /**
  * An icon on the home pages. In smoke mono, the app's one-colour symbol in white on a dark
@@ -96,7 +97,10 @@ internal fun HomeIcon(
                 .background(SmokeCircle, CircleShape)
                 .border(1.dp, SmokeRim, CircleShape)
         )
-        ShapedLauncherIcon(size = size, icon = icon, badge = badge, shape = CircleShape, themeColors = SmokeSymbol)
+        ShapedLauncherIcon(
+            size = size, icon = icon, badge = badge, shape = CircleShape,
+            themeColors = SmokeSymbol, badgeColors = SmokeBadge,
+        )
     }
 }
 

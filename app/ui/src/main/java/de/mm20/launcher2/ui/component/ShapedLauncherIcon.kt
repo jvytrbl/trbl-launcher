@@ -98,6 +98,8 @@ fun ShapedLauncherIcon(
     shape: Shape = LocalIconShape.current,
     /** Colours for one-colour icons, symbol and background, in place of the theme's */
     themeColors: Pair<Color, Color>? = null,
+    /** Colours of the badge and of the number on it, in place of the theme's */
+    badgeColors: Pair<Color, Color>? = null,
 ) {
 
     val _icon = icon()
@@ -246,8 +248,10 @@ fun ShapedLauncherIcon(
             Badge(
                 badge = _badge,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)     ,
-                size = size * 0.33f
+                    .align(Alignment.BottomEnd),
+                size = size * 0.33f,
+                color = badgeColors?.first ?: MaterialTheme.colorScheme.secondary,
+                contentColor = badgeColors?.second ?: MaterialTheme.colorScheme.onSecondary,
             )
         }
     }

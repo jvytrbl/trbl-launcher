@@ -33,10 +33,22 @@ internal class SymbolTransformation(private val resources: Resources) : Launcher
         if (background is ColorLayer && background.color == 0) return icon
         if (icon.foregroundLayer !is StaticIconLayer) return themed.transform(icon)
         return withContext(Dispatchers.Default) {
-            val picture = icon.render(LauncherIconRenderSettings(Size, Color.WHITE, Color.BLACK, 90, 10))
+            var picture = icon.render(LauncherIconRenderSettings(Size, Color.WHITE, Color.BLACK, 90, 10))
             val pixels = IntArray(Size * Size)
             picture.getPixels(pixels, 0, Size, 0, 0, Size, Size)
-            val symbol = extractSymbol(pixels, Size)
+            var symbol = extractSymbol(pixels, Size)
+            val back = background as? StaticIconLayer
+            if (symbol != null && back != null && touchesEdge(pixels, Size)) {
+                // Wider than icons usually are: some more of the picture, which icons leave out
+                val wide = icon.copy(
+                    foregroundLayer = icon.foregroundLayer.let { (it as StaticIconLayer).copy(scale = it.scale * 0.72f) },
+                    backgroundLayer = back.copy(scale = back.scale * 0.72f),
+                )
+                picture = wide.render(LauncherIconRenderSettings(Size, Color.WHITE, Color.BLACK, 90, 10))
+                val widePixels = IntArray(Size * Size)
+                picture.getPixels(widePixels, 0, Size, 0, 0, Size, Size)
+                symbol = extractSymbol(widePixels, Size) ?: symbol
+            }
             if (symbol != null) {
                 StaticLauncherIcon(
                     foregroundLayer = TintedIconLayer(BitmapDrawable(resources, symbol), scale = 1f),
@@ -83,10 +95,18 @@ internal class SymbolTransformation(private val resources: Resources) : Launcher
             val clearRim = rimClear / rimCount.toFloat()
             val strengths = FloatArray(pixels.size)
             val backgroundColor = if (clearRim > 0.5f) dominant(pixels) else dominant(rim.copyOf(rimCount))
+            // Nothing in the corners: then a logo may be wider than a round icon, and is kept whole
+            var cornerCount = 0
+            var cornerPlain = 0
+            if (backgroundColor != null) for (i in pixels.indices) if (radii[i] > 1.12f) {
+                cornerCount++
+                if (Color.alpha(pixels[i]) < 60 || distance(pixels[i], backgroundColor) < 70f) cornerPlain++
+            }
+            val plainCorners = cornerPlain > cornerCount * 0.97f
             if (backgroundColor != null) {
                 var strongest = 0f
                 for (i in pixels.indices) {
-                    if (clearRim <= 0.5f && radii[i] > 0.93f) continue
+                    if (clearRim <= 0.5f && radii[i] > 0.93f && !plainCorners) continue
                     val distance = distance(pixels[i], backgroundColor)
                     strengths[i] = distance * Color.alpha(pixels[i]) / 255f
                     strongest = max(strongest, strengths[i])
@@ -143,6 +163,14 @@ internal class SymbolTransformation(private val resources: Resources) : Launcher
                 val y = it / size - center
                 sqrt(x * x + y * y) / (size / 2f)
             }.also { radiiCache = it }
+        }
+
+        /** Whether something other than the background reaches the left or right edge of the picture */
+        fun touchesEdge(pixels: IntArray, size: Int): Boolean {
+            val background = pixels[size / 2]
+            return (size / 5 until size * 4 / 5).count { y ->
+                distance(pixels[y * size + 1], background) > 90f || distance(pixels[y * size + size - 2], background) > 90f
+            } > 3
         }
 
         /** The colour that most of [colors] have, more or less; null if there is no such colour */

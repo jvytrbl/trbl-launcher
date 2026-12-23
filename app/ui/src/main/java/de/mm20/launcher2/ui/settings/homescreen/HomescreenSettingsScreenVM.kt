@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.settings.homescreen
 
+import de.mm20.launcher2.ui.R
+import android.widget.Toast
 import android.content.Context
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
@@ -65,9 +67,16 @@ class HomescreenSettingsScreenVM(
         viewModelScope.launch { GlassWallpaperStore.load(appContext) }
     }
 
-    fun removeGlassWallpaper(context: Context) {
+    val hasGlassPicture = GlassWallpaperStore.hasPicture
+
+    fun setGlassEnabled(context: Context, enabled: Boolean) {
         val appContext = context.applicationContext
-        viewModelScope.launch { GlassWallpaperStore.clear(appContext) }
+        viewModelScope.launch {
+            GlassWallpaperStore.setEnabled(appContext, enabled)
+            if (enabled && GlassWallpaperStore.isOutdated(appContext)) {
+                Toast.makeText(appContext, R.string.wallpaper_changed_outside, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     fun isBlurAvailable(context: Context): Boolean {

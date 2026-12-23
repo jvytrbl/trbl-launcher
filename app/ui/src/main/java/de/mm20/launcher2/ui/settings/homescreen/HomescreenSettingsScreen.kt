@@ -209,13 +209,18 @@ fun HomescreenSettingsScreen() {
                         )
                     }
                 )
-                AnimatedVisibility(glassWallpaper != null) {
-                    Preference(
-                        title = stringResource(R.string.preference_glass_wallpaper_remove),
-                        summary = stringResource(R.string.preference_glass_wallpaper_remove_summary),
-                        onClick = { viewModel.removeGlassWallpaper(context) }
-                    )
-                }
+                // Always there, so that it can be found again after turning it off
+                val hasGlassPicture by viewModel.hasGlassPicture.collectAsStateWithLifecycle()
+                SwitchPreference(
+                    title = stringResource(R.string.preference_glass),
+                    summary = stringResource(
+                        if (hasGlassPicture) R.string.preference_glass_summary
+                        else R.string.preference_glass_no_picture
+                    ),
+                    value = glassWallpaper != null,
+                    enabled = hasGlassPicture,
+                    onValueChanged = { viewModel.setGlassEnabled(context, it) },
+                )
                 SwitchPreference(
                     title = stringResource(R.string.preference_dim_wallpaper),
                     summary = stringResource(R.string.preference_dim_wallpaper_summary),

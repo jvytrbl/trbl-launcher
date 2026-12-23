@@ -549,8 +549,9 @@
     <string name="preference_blur_wallpaper_radius">Blur radius</string>
     <string name="preference_wallpaper_summary">Choose a wallpaper</string>
     <string name="preference_glass_wallpaper_summary">Choose a picture for your home screen and the glass cards</string>
-    <string name="preference_glass_wallpaper_remove">Turn off glass</string>
-    <string name="preference_glass_wallpaper_remove_summary">Use solid cards. The phone\'s wallpaper stays as it is.</string>
+    <string name="preference_glass">Glass</string>
+    <string name="preference_glass_summary">Blurred glass cards, dock and folders. Off: solid cards. Your picture is kept either way.</string>
+    <string name="preference_glass_no_picture">Choose a wallpaper above first. The glass is made from it.</string>
     <string name="wallpaper_crop_hint">Drag to move, pinch to zoom</string>
     <string name="wallpaper_crop_set">Set wallpaper</string>
     <string name="wallpaper_crop_error">This picture could not be used</string>

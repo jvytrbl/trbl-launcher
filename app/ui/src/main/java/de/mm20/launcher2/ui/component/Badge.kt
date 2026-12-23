@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
@@ -32,12 +33,14 @@ import kotlin.math.roundToInt
 fun Badge(
     badge: Badge,
     modifier: Modifier = Modifier,
-    size: Dp = 16.dp
+    size: Dp = 16.dp,
+    color: Color = MaterialTheme.colorScheme.secondary,
+    contentColor: Color = MaterialTheme.colorScheme.onSecondary,
 ) {
     Surface(
         tonalElevation = 1.dp,
         modifier = modifier.size(size),
-        color = MaterialTheme.colorScheme.secondary,
+        color = color,
         shape = CircleShape
     ) {
         Box(
@@ -50,7 +53,7 @@ fun Badge(
                     modifier = Modifier.fillMaxSize(0.8f),
                     progress = { progress },
                     strokeWidth = size / 16,
-                    color = MaterialTheme.colorScheme.onSecondary
+                    color = contentColor
                 )
             }
             val badgeIcon = badge.icon
@@ -63,7 +66,7 @@ fun Badge(
                         .padding(size / 8),
                     painter = painterResource(badgeIcon.iconRes),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondary,
+                    tint = contentColor,
                 )
             } else if (badgeIcon is BadgeIcon.Drawable) {
                 Canvas(
@@ -84,7 +87,7 @@ fun Badge(
             } else if (number != null && number > 0 && number < 100) {
                 Text(
                     NumberFormat.getInstance(Locale.current.platformLocale).format(number),
-                    color = MaterialTheme.colorScheme.onSecondary,
+                    color = contentColor,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = with(LocalDensity.current) {
                             size.toSp() * 0.6f
