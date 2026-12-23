@@ -1123,18 +1123,25 @@ internal fun LauncherScaffold(
             else 104.dp
         )
 
-        val isFilterBarVisible =
-            (state.currentProgress == 1f && state.currentComponent is SearchComponent ||
-                    state.currentProgress == 0f && config.homeComponent is SearchComponent) &&
-                    filterBar && WindowInsets.isImeVisible
+        // Derived, so that the launcher is not recomposed for every frame of a swipe
+        val isSearchPageSettled by remember(state, config) {
+            derivedStateOf {
+                state.currentProgress == 1f && state.currentComponent is SearchComponent ||
+                        state.currentProgress == 0f && config.homeComponent is SearchComponent
+            }
+        }
+        val isFilterBarVisible = isSearchPageSettled && filterBar && WindowInsets.isImeVisible
 
-
-        val imeCurrent = WindowInsets.ime.getBottom(LocalDensity.current).toFloat()
-        val imeSource = WindowInsets.imeAnimationSource.getBottom(LocalDensity.current).toFloat()
-        val imeTarget = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current).toFloat()
-        val imeProgress = (imeCurrent /
-                (imeSource - imeTarget).absoluteValue.coerceAtLeast(imeCurrent))
-            .coerceIn(0f, 1f)
+        // The keyboard position changes with every frame, only read it if it is needed
+        val imeProgress = if (!isFilterBarVisible) 0f else {
+            val imeCurrent = WindowInsets.ime.getBottom(LocalDensity.current).toFloat()
+            val imeSource =
+                WindowInsets.imeAnimationSource.getBottom(LocalDensity.current).toFloat()
+            val imeTarget =
+                WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current).toFloat()
+            (imeCurrent / (imeSource - imeTarget).absoluteValue.coerceAtLeast(imeCurrent))
+                .coerceIn(0f, 1f)
+        }
 
         val filterBarHeight by animateDpAsState(if (isFilterBarVisible) imeProgress * 50.dp else 0.dp)
 
@@ -1210,7 +1217,10 @@ internal fun LauncherScaffold(
             }.collect { onWallpaperBlurChange(it) }
         }
 
-        if (!config.finishOnBack || state.currentProgress > 0) {
+        val isSecondaryPageVisible by remember(state) {
+            derivedStateOf { state.currentProgress > 0 }
+        }
+        if (!config.finishOnBack || isSecondaryPageVisible) {
             PredictiveBackHandler {
                 try {
                     state.lock()
@@ -1716,12 +1726,14 @@ private fun Modifier.secondaryPageAnimation(
     val dir = state.currentGesture ?: return this
     val component = state.currentComponent ?: return this
 
-    val background =
-        if (component.drawBackground) backgroundColor.copy(alpha = backgroundColor.alpha * state.currentProgress) else Color.Transparent
+    val background = Modifier.drawBehind {
+        if (component.drawBackground) {
+            drawRect(backgroundColor, alpha = state.currentProgress.coerceIn(0f, 1f))
+        }
+    }
 
     if (state.currentAnimation == ScaffoldAnimation.Rubberband) {
-        return this then Modifier
-            .background(background)
+        return this then background
             .graphicsLayer {
                 translationX =
                     if (dir.orientation == Orientation.Horizontal) state.currentOffset.x else 0f
@@ -1738,8 +1750,7 @@ private fun Modifier.secondaryPageAnimation(
 
     }
     if (state.currentAnimation == ScaffoldAnimation.ZoomIn) {
-        return this then Modifier
-            .background(background)
+        return this then background
             .graphicsLayer {
                 scaleX = 1f - ((1f - state.currentProgress) * 0.03f)
                 scaleY = 1f - ((1f - state.currentProgress) * 0.03f)
@@ -1788,8 +1799,12 @@ private fun Modifier.secondaryPageAnimation(
                 }
             }
 
+            val pageColor =
+                if (component.drawBackground) backgroundColor.copy(alpha = backgroundColor.alpha * state.currentProgress)
+                else Color.Transparent
+
             Modifier
-                .background(background, shape)
+                .background(pageColor, shape)
                 .clip(shape)
         }
 }

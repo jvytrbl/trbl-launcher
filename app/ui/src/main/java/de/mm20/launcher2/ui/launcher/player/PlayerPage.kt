@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -643,7 +644,8 @@ private fun TopBar(
 @Composable
 private fun TitleAndArtist(info: PlayerInfo, titleSize: Int, artistSize: Int) {
     val marquee =
-        if (info.isPlaying) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier
+        // Own layer, so that its movement does not redraw the rest of the page
+        if (info.isPlaying) Modifier.graphicsLayer().basicMarquee(iterations = Int.MAX_VALUE) else Modifier
     Text(
         text = info.title,
         modifier = marquee,
@@ -715,7 +717,6 @@ private fun Controls(info: PlayerInfo, actions: PlayerActions, modifier: Modifie
             repeatMode = info.repeatMode,
             onCycleRepeat = actions.cycleRepeat,
             playerPackage = info.playerPackage,
-            maxScale = 1.25f,
             modifier = modifier.widthIn(max = 480.dp),
         )
     }
@@ -746,6 +747,8 @@ private fun Cover(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    // Smoother scaling than the default, the cover is shown large
+                    filterQuality = FilterQuality.High,
                 )
             } else {
                 Box(

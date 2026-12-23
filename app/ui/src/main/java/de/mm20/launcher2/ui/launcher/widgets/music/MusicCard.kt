@@ -3,6 +3,7 @@ package de.mm20.launcher2.ui.launcher.widgets.music
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.Rect
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -153,8 +155,10 @@ internal fun MusicCard(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
+                    // A few rounds only: while it moves, the home screen is redrawn for every frame.
+                    // The own layer keeps each of those redraws small.
                     val textModifier =
-                        if (isPlaying) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier
+                        if (isPlaying) Modifier.graphicsLayer().basicMarquee(iterations = 3) else Modifier
                     Text(
                         text = title,
                         modifier = textModifier,
@@ -201,7 +205,7 @@ internal fun MusicCard(
     }
 }
 
-/** Buttons shrink on narrow screens, and grow up to [maxScale] on wide ones. */
+/** Buttons shrink on narrow screens. */
 @Composable
 internal fun PlaybackControls(
     isPlaying: Boolean,
@@ -214,10 +218,9 @@ internal fun PlaybackControls(
     onCycleRepeat: () -> Unit,
     playerPackage: String?,
     modifier: Modifier = Modifier,
-    maxScale: Float = 1f,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val scale = (maxWidth / 250.dp).coerceAtMost(maxScale)
+        val scale = (maxWidth / 250.dp).coerceAtMost(1f)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement =
@@ -411,7 +414,7 @@ private fun PlayModeButton(
     val color = LocalContentColor.current
     Box(
         modifier = Modifier
-            .size(38.dp * scale, 44.dp * scale.coerceAtLeast(1f))
+            .size(38.dp * scale, 44.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
@@ -419,7 +422,7 @@ private fun PlayModeButton(
                 if (stateLabel != null) stateDescription = stateLabel
             }
             .drawBehind {
-                if (state == PlayMode.State.On || state == PlayMode.State.One) {
+                if (state == PlayMode.State.On || state == PlayMode.State.One || customIcon?.hasDot == true) {
                     drawCircle(
                         color = color,
                         radius = 2.dp.toPx(),
@@ -430,20 +433,23 @@ private fun PlayModeButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painter = customIcon ?: rememberVectorPainter(icon),
+            painter = customIcon?.painter ?: rememberVectorPainter(icon),
             contentDescription = null,
-            modifier = Modifier.size((if (customIcon != null) 27.dp else 24.dp) * scale),
+            // Icons of the player have no empty space around them
+            modifier = Modifier.size((if (customIcon != null) 20.dp else 24.dp) * scale),
             tint = if (state == PlayMode.State.Off) color.copy(alpha = 0.6f) else color,
         )
     }
 }
+
+private class PlayerIcon(val painter: Painter, val hasDot: Boolean)
 
 /**
  * Icon that the player provides for [mode]. It shows whether the mode is on.
  * Players leave different amounts of empty space around their icons, which is removed.
  */
 @Composable
-private fun rememberPlayerIcon(mode: PlayMode.Custom, playerPackage: String?): Painter? {
+private fun rememberPlayerIcon(mode: PlayMode.Custom, playerPackage: String?): PlayerIcon? {
     val context = LocalContext.current
     val size = with(LocalDensity.current) { 96.dp.roundToPx() }
     return remember(mode.action.icon, playerPackage, size) {
@@ -453,7 +459,7 @@ private fun rememberPlayerIcon(mode: PlayMode.Custom, playerPackage: String?): P
             ResourcesCompat.getDrawable(resources, mode.action.icon, null)
                 ?.toBitmap(size, size, Bitmap.Config.ARGB_8888)
                 ?.let { trimIcon(it) }
-                ?.let { BitmapPainter(it.asImageBitmap()) }
+                ?.let { PlayerIcon(BitmapPainter(it.icon.asImageBitmap()), it.hasDot) }
         } catch (_: PackageManager.NameNotFoundException) {
             null
         } catch (_: Resources.NotFoundException) {
@@ -462,28 +468,48 @@ private fun rememberPlayerIcon(mode: PlayMode.Custom, playerPackage: String?): P
     }
 }
 
-/** Cuts [icon] to the smallest centered square. Null if it is empty. */
-internal fun trimIcon(icon: Bitmap): Bitmap? {
-    val pixels = IntArray(icon.width * icon.height)
-    icon.getPixels(pixels, 0, icon.width, 0, 0, icon.width, icon.height)
-    var left = icon.width
-    var top = icon.height
-    var right = -1
-    var bottom = -1
-    for (i in pixels.indices) {
-        if (pixels[i] ushr 24 < 24) continue
-        left = minOf(left, i % icon.width)
-        right = maxOf(right, i % icon.width)
-        top = minOf(top, i / icon.width)
-        bottom = maxOf(bottom, i / icon.width)
+/** @param hasDot whether there was a dot below the icon, which players use for modes that are on */
+internal class TrimmedIcon(val icon: Bitmap, val hasDot: Boolean)
+
+/** Cuts [icon] to the smallest centered square, without the dot. Null if it is empty. */
+internal fun trimIcon(icon: Bitmap): TrimmedIcon? {
+    val full = contentBounds(icon, icon.height) ?: return null
+    // The dot is separated from the icon by an empty gap
+    val gap = (full.bottom - 1 downTo full.top).firstOrNull { y ->
+        (0 until icon.width).none { x -> icon.getPixel(x, y) ushr 24 >= MinIconAlpha }
     }
-    if (right < 0) return null
-    val width = right - left + 1
-    val height = bottom - top + 1
-    val size = maxOf(width, height)
-    return createBitmap(size, size).applyCanvas {
-        drawBitmap(icon, (size - width) / 2f - left, (size - height) / 2f - top, null)
+    val withoutDot = gap?.let { contentBounds(icon, it) }
+    val dot = gap?.let { contentBounds(icon, icon.height, from = it) }
+    val hasDot = withoutDot != null && dot != null &&
+            maxOf(dot.width(), dot.height()) < full.width() * 0.3f
+    val bounds = if (hasDot) withoutDot else full
+    val size = maxOf(bounds.width(), bounds.height())
+    val trimmed = createBitmap(size, size).applyCanvas {
+        val left = (size - bounds.width()) / 2
+        val top = (size - bounds.height()) / 2
+        drawBitmap(
+            icon,
+            bounds,
+            Rect(left, top, left + bounds.width(), top + bounds.height()),
+            null,
+        )
     }
+    return TrimmedIcon(trimmed, hasDot)
+}
+
+private const val MinIconAlpha = 24
+
+/** The visible part of [icon] between the rows [from] and [until] */
+private fun contentBounds(icon: Bitmap, until: Int, from: Int = 0): Rect? {
+    val bounds = Rect(icon.width, icon.height, 0, 0)
+    for (y in from until until) for (x in 0 until icon.width) {
+        if (icon.getPixel(x, y) ushr 24 < MinIconAlpha) continue
+        bounds.left = minOf(bounds.left, x)
+        bounds.top = minOf(bounds.top, y)
+        bounds.right = maxOf(bounds.right, x + 1)
+        bounds.bottom = maxOf(bounds.bottom, y + 1)
+    }
+    return bounds.takeIf { it.left < it.right }
 }
 
 @Composable

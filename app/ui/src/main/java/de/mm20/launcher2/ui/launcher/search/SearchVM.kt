@@ -43,9 +43,13 @@ import de.mm20.launcher2.searchable.VisibilityLevel
 import de.mm20.launcher2.searchactions.actions.SearchAction
 import de.mm20.launcher2.services.favorites.FavoritesService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -262,62 +266,29 @@ class SearchVM : ViewModel(), KoinComponent {
                     previousResults,
                 )
                     .combine(hiddenItemKeys) { results, hiddenKeys -> results to hiddenKeys }
-                    .collectLatest { (results, hiddenKeys) ->
+                    // Results arrive one category at a time. Skip those that are already outdated.
+                    .conflate()
+                    .map { (results, hiddenKeys) -> results to results.ranked(query, hiddenKeys) }
+                    .flowOn(Dispatchers.Default)
+                    .collect { (results, ranked) ->
                         previousResults = results
 
-                        hiddenResults.clear()
-                        workAppResults.clear()
-                        privateSpaceAppResults.clear()
+                        hiddenResults.updateItems(null)
+                        workAppResults.updateItems(null)
+                        privateSpaceAppResults.updateItems(null)
 
-                        appResults.updateItems(
-                            results.apps
-                            ?.filterNot { hiddenKeys.contains(it.key) }
-                            ?.applyRanking(query)
-                        )
-                        appShortcutResults.updateItems(
-                            results.shortcuts
-                            ?.filterNot { hiddenKeys.contains(it.key) }
-                            ?.applyRanking(query)
-                        )
-                        fileResults.updateItems(
-                            results.files
-                            ?.filterNot { hiddenKeys.contains(it.key) }
-                            ?.applyRanking(query)
-                        )
+                        appResults.updateItems(ranked.apps)
+                        appShortcutResults.updateItems(ranked.shortcuts)
+                        fileResults.updateItems(ranked.files)
+                        contactResults.updateItems(ranked.contacts)
+                        calendarResults.updateItems(ranked.calendars)
+                        locationResults.updateItems(ranked.locations)
+                        articleResults.updateItems(ranked.wikipedia)
+                        websiteResults.updateItems(ranked.websites)
+                        calculatorResults.updateItems(ranked.calculators)
+                        unitConverterResults.updateItems(ranked.unitConverters)
 
-                        contactResults.updateItems(
-                            results.contacts?.filterNot { hiddenKeys.contains(it.key) }
-                                ?.applyRanking(query)
-                        )
-                        calendarResults.updateItems(
-                            results.calendars?.filterNot { hiddenKeys.contains(it.key) }
-                                ?.applyRanking(query)
-                        )
-                        locationResults.updateItems(
-                            results.locations?.filterNot { hiddenKeys.contains(it.key) }
-                                ?.let { locations ->
-                                    devicePoseProvider.lastCachedLocation?.let {
-                                        locations.asSequence()
-                                            .sortedWith { a, b ->
-                                                a.distanceTo(it).compareTo(b.distanceTo(it))
-                                            }
-                                            .distinctBy { it.key }
-                                            .toList()
-                                    } ?: locations.applyRanking(query)
-                                }
-                        )
-                        articleResults.updateItems(
-                            results.wikipedia?.applyRanking(query)
-                        )
-                        websiteResults.updateItems(
-                            results.websites?.applyRanking(query)
-                        )
-                        calculatorResults.updateItems(results.calculators)
-                        unitConverterResults.updateItems(results.unitConverters)
-
-                        if (results.searchActions != null) {
-                            searchActionResults.updateItems(results.searchActions!!)
-                        }
+                        ranked.searchActions?.let { searchActionResults.updateItems(it) }
 
                         if (launchOnEnter.value) {
                             bestMatch.value = when {
@@ -409,45 +380,53 @@ class SearchVM : ViewModel(), KoinComponent {
         expandedCategory.value = category
     }
 
-    private suspend fun <T : SavableSearchable> List<T>.applyRanking(query: String): List<T> {
-        if (size <= 1) return this
-        val sequence = asSequence()
-        val weights = searchableRepository.getWeights(map { it.key }).first()
-        val sorted = sequence.sortedWith { a, b ->
-            val aWeight = weights[a.key] ?: 0.0
-            val bWeight = weights[b.key] ?: 0.0
+    private suspend fun SearchResults.ranked(query: String, hiddenKeys: List<String>): SearchResults {
+        suspend fun <T : SavableSearchable> List<T>?.visible(): List<T>? =
+            this?.filterNot { hiddenKeys.contains(it.key) }?.applyRanking(query)
 
-            val aScore = if (a.score.isUnspecified) {
-                ResultScore.from(query = query, primaryFields = listOf(a.labelOverride ?: a.label)).score
-            } else {
-                a.score.score
-            }
-
-            val bScore = if (b.score.isUnspecified) {
-                ResultScore.from(query = query, primaryFields = listOf(b.labelOverride ?: b.label)).score
-            } else {
-                b.score.score
-            }
-
-            val aTotal = aScore * 0.6f + aWeight.toFloat() * 0.4f
-            val bTotal = bScore * 0.6f + bWeight.toFloat() * 0.4f
-
-            bTotal.compareTo(aTotal)
-        }
-        return sorted.distinctBy { it.key }.toList()
+        val lastLocation = devicePoseProvider.lastCachedLocation
+        return copy(
+            apps = apps.visible(),
+            shortcuts = shortcuts.visible(),
+            files = files.visible(),
+            contacts = contacts.visible(),
+            calendars = calendars.visible(),
+            locations = if (lastLocation == null) locations.visible() else locations
+                ?.filterNot { hiddenKeys.contains(it.key) }
+                ?.map { it to it.distanceTo(lastLocation) }
+                ?.sortedBy { (_, distance) -> distance }
+                ?.map { (location, _) -> location }
+                ?.distinctBy { it.key },
+            wikipedia = wikipedia?.applyRanking(query),
+            websites = websites?.applyRanking(query),
+        )
     }
 
-    /**
-     * Merges a list of new items into the current SnapshotStateList.
-     * It removes items that are in the current list but not in the new list.
-     * Then, it updates existing items or adds new items from the new list.
-     *
-     * @param T The type of items in the list.
-     * @param newItems The list of new items to merge with. If null, an empty list is used.
-     */
+    private suspend fun <T : SavableSearchable> List<T>.applyRanking(query: String): List<T> {
+        if (size <= 1) return this
+        val weights = searchableRepository.getWeights(map { it.key }).first()
+        return map { item ->
+            val score = if (item.score.isUnspecified) {
+                ResultScore.from(
+                    query = query,
+                    primaryFields = listOf(item.labelOverride ?: item.label),
+                ).score
+            } else {
+                item.score.score
+            }
+            item to score * 0.6f + (weights[item.key] ?: 0.0).toFloat() * 0.4f
+        }
+            .sortedByDescending { (_, total) -> total }
+            .map { (item, _) -> item }
+            .distinctBy { it.key }
+    }
+
     private fun <T> SnapshotStateList<T>.updateItems(newItems: List<T>?) {
+        val items = newItems ?: emptyList()
+        // Every change makes the whole list of results update
+        if (this.toList() == items) return
         clear()
-        addAll(newItems ?: emptyList())
+        addAll(items)
     }
 }
 

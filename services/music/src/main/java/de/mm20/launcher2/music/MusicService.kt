@@ -359,13 +359,7 @@ internal class MusicServiceImpl(
                 }
                 return@collectLatest
             }
-            val bitmap =
-                metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)?.let { resize(it, size) }
-                    ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)?.let { resize(it, size) }
-                    ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
-                        ?.let { loadBitmapFromUri(Uri.parse(it), size) }
-                    ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
-                        ?.let { loadBitmapFromUri(Uri.parse(it), size) }
+            val bitmap = loadAlbumArt(metadata, size)
 
             if (lastBitmap != null && lastBitmap!!.sameAs(bitmap))
                 return@collectLatest
@@ -495,6 +489,26 @@ internal class MusicServiceImpl(
         currentMediaController.flatMapLatest {
             if (it == null) flowOf(null) else playbackDevice(context, it)
         }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
+
+    /**
+     * The sharpest cover that the player offers. Players often attach a small picture, for the
+     * notification, and a link to a larger one.
+     */
+    private suspend fun loadAlbumArt(metadata: MediaMetadata, size: Int): Bitmap? {
+        val attached = listOfNotNull(
+            metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART),
+            metadata.getBitmap(MediaMetadata.METADATA_KEY_ART),
+        ).maxByOrNull { minOf(it.width, it.height) }
+        if (attached != null && minOf(attached.width, attached.height) >= size) {
+            return resize(attached, size)
+        }
+        val linked = listOfNotNull(
+            metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI),
+            metadata.getString(MediaMetadata.METADATA_KEY_ART_URI),
+        ).firstNotNullOfOrNull { loadBitmapFromUri(Uri.parse(it), size) }
+        val sharpest = listOfNotNull(attached, linked).maxByOrNull { minOf(it.width, it.height) }
+        return if (sharpest === attached && attached != null) resize(attached, size) else sharpest
+    }
 
     private suspend fun loadBitmapFromUri(uri: Uri, size: Int): Bitmap? {
         var bitmap: Bitmap? = null
