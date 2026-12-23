@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.sheets
 
+import de.mm20.launcher2.widgets.PhoneStatusWidget
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.ImageBitmap
@@ -394,6 +395,7 @@ fun WidgetPickerSheet(
                                     MusicWidget.Type -> MusicWidget(id)
                                     AppsWidget.Type -> AppsWidget(id)
                                     NotesWidget.Type -> NotesWidget(id)
+                                    PhoneStatusWidget.Type -> PhoneStatusWidget(id)
                                     else -> return@clickable
                                 }
                                 onWidgetSelected(widget)
@@ -412,6 +414,7 @@ fun WidgetPickerSheet(
                                         MusicWidget.Type -> R.drawable.music_note_24px
                                         AppsWidget.Type -> R.drawable.apps_24px
                                         NotesWidget.Type -> R.drawable.sticky_note_2_24px
+                                        PhoneStatusWidget.Type -> R.drawable.speed_24px
                                         else -> R.drawable.widgets_24px
                                     }
                                 ),

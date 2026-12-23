@@ -1,5 +1,6 @@
 package de.mm20.launcher2.icons
 
+import de.mm20.launcher2.icons.transformations.RoundSquareIconTransformation
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -150,6 +151,7 @@ class IconService internal constructor(
                     val transformations = mutableListOf<LauncherIconTransformation>()
 
                     if (settings.adaptify) transformations.add(LegacyToAdaptiveTransformation())
+                    else transformations.add(RoundSquareIconTransformation())
                     if (settings.themedIcons && settings.forceThemed) transformations.add(
                         ForceThemedIconTransformation()
                     )

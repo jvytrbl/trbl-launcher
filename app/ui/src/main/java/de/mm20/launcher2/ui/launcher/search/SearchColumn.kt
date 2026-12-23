@@ -1,5 +1,10 @@
 package de.mm20.launcher2.ui.launcher.search
 
+import kotlinx.coroutines.launch
+import de.mm20.launcher2.ui.launcher.search.apps.LetterRail
+import de.mm20.launcher2.ui.launcher.search.apps.shownLabel
+import de.mm20.launcher2.ui.launcher.search.apps.letterRows
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
@@ -157,6 +162,19 @@ fun SearchColumn(
         }
     }
 
+    // Without a search, the apps are grouped by their first letter
+    val hasTabs = isSearchEmpty && profiles.size > 1 && allAppsEnabled
+    val shownProfiles = profiles.filter { profileStates[it.type]?.hidden == false }
+    val shownProfile = shownProfiles.getOrNull(selectedAppProfileIndex) ?: shownProfiles.firstOrNull()
+    val byLetter = isSearchEmpty && allAppsEnabled && !showList && !reverse &&
+            (!hasTabs || shownProfile == null || shownProfile.type == Profile.Type.Personal)
+    val letterColumns = (columns - 1).coerceAtLeast(3)
+    val appList = apps.toList()
+    val letterRows = remember(appList, letterColumns, byLetter) {
+        if (byLetter) letterRows(appList, letterColumns) { it.shownLabel } else emptyList()
+    }
+    val scope = rememberCoroutineScope()
+
     SearchSheet(modifier) {
         AnimatedContent(
             showFilters,
@@ -239,12 +257,14 @@ fun SearchColumn(
                             columns = columns,
                             reverse = reverse,
                             showProfileLockControls = hasProfilesPermission,
+                            letterRows = letterRows.takeIf { byLetter },
                             showList = showList,
                             selectedIndex = selectedAppIndex,
                             onSelect = { selectedAppIndex = it },
                         )
                     } else if (!isSearchEmpty || allAppsEnabled) {
                         AppResults(
+                            letterRows = letterRows.takeIf { byLetter },
                             apps = apps,
                             highlightedItem = bestMatch as? Application,
                             columns = columns,
@@ -384,6 +404,20 @@ fun SearchColumn(
                 }
             }
 
+        }
+
+        if (byLetter && !showFilters && letterRows.size > 8) {
+            val letters = remember(letterRows) { letterRows.map { it.group }.distinct() }
+            LetterRail(
+                letters,
+                Modifier.padding(
+                    top = paddingValues.calculateTopPadding(), bottom = paddingValues.calculateBottomPadding(),
+                ),
+            ) { index ->
+                val row = letterRows.indexOfFirst { it.group == letters.getOrNull(index) }
+                // After the favorites and the tabs of the profiles
+                if (row >= 0) scope.launch { state.scrollToItem(row + if (hasTabs && shownProfiles.size > 1) 2 else 1) }
+            }
         }
     }
 

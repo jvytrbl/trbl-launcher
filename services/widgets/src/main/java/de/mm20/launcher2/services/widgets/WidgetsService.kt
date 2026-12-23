@@ -1,5 +1,6 @@
 package de.mm20.launcher2.services.widgets
 
+import de.mm20.launcher2.widgets.PhoneStatusWidget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
@@ -69,6 +70,10 @@ class WidgetsService(
             BuiltInWidgetInfo(
                 type = NotesWidget.Type,
                 label = context.getString(R.string.widget_name_notes),
+            ),
+            BuiltInWidgetInfo(
+                type = PhoneStatusWidget.Type,
+                label = context.getString(R.string.widget_name_phone_status),
             ),
         )
     }

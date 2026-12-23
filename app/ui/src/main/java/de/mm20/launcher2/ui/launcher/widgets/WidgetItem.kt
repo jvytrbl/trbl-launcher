@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.widgets
 
+import de.mm20.launcher2.ui.launcher.widgets.status.PhoneStatusWidget
+import de.mm20.launcher2.widgets.PhoneStatusWidget
 import de.mm20.launcher2.ui.launcher.widgets.external.LocalWidgetOnWallpaper
 import androidx.compose.runtime.CompositionLocalProvider
 import android.appwidget.AppWidgetManager
@@ -150,6 +152,10 @@ fun WidgetItem(
                             widget,
                             onWidgetAdd = onWidgetAdd,
                         )
+                    }
+
+                    is PhoneStatusWidget -> {
+                        PhoneStatusWidget(ownCard = !card)
                     }
 
                     is AppWidget -> {

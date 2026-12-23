@@ -68,6 +68,8 @@ sealed class Widget {
                     NotesWidget(entity.id, config)
                 }
 
+                PhoneStatusWidget.Type -> PhoneStatusWidget(entity.id)
+
                 else -> null
             }
         }

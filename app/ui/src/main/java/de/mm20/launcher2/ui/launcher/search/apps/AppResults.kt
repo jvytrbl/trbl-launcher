@@ -36,7 +36,7 @@ import de.mm20.launcher2.ui.launcher.search.common.list.ListResults
 import de.mm20.launcher2.ui.layout.BottomReversed
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 
-fun LazyListScope.AppResults(
+internal fun LazyListScope.AppResults(
     onProfileSelected: (Profile) -> Unit = {},
     profiles: List<Profile> = emptyList(),
     selectedProfile: Profile? = null,
@@ -44,6 +44,8 @@ fun LazyListScope.AppResults(
     showProfileLockControls: Boolean = false,
     onProfileLockChange: ((Profile, Boolean) -> Unit)? = null,
     apps: List<Application>,
+    /** The apps by their first letter, to show them that way in the grid */
+    letterRows: List<LetterRow<Application>>? = null,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     highlightedItem: Application? = null,
@@ -227,6 +229,9 @@ fun LazyListScope.AppResults(
             },
             reverse = reverse,
         )
+    } else if (letterRows != null) {
+        if (before != null) item(key = "apps-before", contentType = { "apps-before" }) { before() }
+        AppLetterResults(letterRows, columns = (columns - 1).coerceAtLeast(3))
     } else {
         GridResults(
             key = "apps",
