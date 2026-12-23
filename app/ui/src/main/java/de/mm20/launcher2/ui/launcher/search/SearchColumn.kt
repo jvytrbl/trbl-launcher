@@ -157,232 +157,234 @@ fun SearchColumn(
         }
     }
 
-    AnimatedContent(
-        showFilters,
-        modifier = modifier.padding(horizontal = 8.dp),
-    ) {
-        if (it) {
-            BackHandler {
-                viewModel.showFilters.value = false
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = if (reverse) Alignment.BottomCenter else Alignment.TopCenter,
-            ) {
-                SearchFilters(
+    SearchSheet(modifier) {
+        AnimatedContent(
+            showFilters,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        ) {
+            if (it) {
+                BackHandler {
+                    viewModel.showFilters.value = false
+                }
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .background(
-                            MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-                            MaterialTheme.shapes.medium
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = if (reverse) Alignment.BottomCenter else Alignment.TopCenter,
+                ) {
+                    SearchFilters(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
+                                MaterialTheme.shapes.medium
+                            )
+                            .padding(12.dp),
+                        filters = viewModel.filters.value,
+                        onFiltersChange = {
+                            viewModel.setFilters(it)
+                        }
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = state,
+                    userScrollEnabled = userScrollEnabled,
+                    contentPadding = paddingValues,
+                    reverseLayout = reverse,
+                ) {
+                    if (!hideFavs && favoritesEnabled) {
+                        SearchFavorites(
+                            favorites = favorites,
+                            selectedTag = selectedTag,
+                            pinnedTags = pinnedTags,
+                            tagsExpanded = favoritesTagsExpanded,
+                            onSelectTag = { favoritesVM.selectTag(it) },
+                            reverse = reverse,
+                            onExpandTags = {
+                                favoritesVM.setTagsExpanded(it)
+                            },
+                            compactTags = compactTags,
+                            editButton = favoritesEditButton
                         )
-                        .padding(12.dp),
-                    filters = viewModel.filters.value,
-                    onFiltersChange = {
-                        viewModel.setFilters(it)
+                    } else {
+                        // Empty item to maintain scroll position
+                        item(key = "favorites") {
+                        }
                     }
-                )
-            }
-        } else {
-            LazyColumn(
-                state = state,
-                userScrollEnabled = userScrollEnabled,
-                contentPadding = paddingValues,
-                reverseLayout = reverse,
-            ) {
-                if (!hideFavs && favoritesEnabled) {
-                    SearchFavorites(
-                        favorites = favorites,
-                        selectedTag = selectedTag,
-                        pinnedTags = pinnedTags,
-                        tagsExpanded = favoritesTagsExpanded,
-                        onSelectTag = { favoritesVM.selectTag(it) },
-                        reverse = reverse,
-                        onExpandTags = {
-                            favoritesVM.setTagsExpanded(it)
-                        },
-                        compactTags = compactTags,
-                        editButton = favoritesEditButton
-                    )
-                } else {
-                    // Empty item to maintain scroll position
-                    item(key = "favorites") {
+
+                    if (isSearchEmpty && profiles.size > 1 && allAppsEnabled) {
+                        val visibleProfiles by derivedStateOf {
+                            profiles.filter { profileStates[it.type]?.hidden == false }
+                        }
+                        val selectedProfile = visibleProfiles.getOrNull(selectedAppProfileIndex) ?: visibleProfiles.firstOrNull()
+                        AppResults(
+                            apps = when (selectedProfile?.type) {
+                                Profile.Type.Private -> privateApps
+                                Profile.Type.Work -> workApps
+                                else -> apps
+                            },
+                            highlightedItem = bestMatch as? Application,
+                            profiles = visibleProfiles,
+                            profileStates = profileStates,
+                            selectedProfile = visibleProfiles.getOrNull(selectedAppProfileIndex),
+                            onProfileSelected = {
+                                selectedAppProfileIndex = visibleProfiles.indexOf(it)
+                                onHideKeyboard()
+                            },
+                            onProfileLockChange = { p, l ->
+                                viewModel.setProfileLock(p, l)
+                            },
+                            columns = columns,
+                            reverse = reverse,
+                            showProfileLockControls = hasProfilesPermission,
+                            showList = showList,
+                            selectedIndex = selectedAppIndex,
+                            onSelect = { selectedAppIndex = it },
+                        )
+                    } else if (!isSearchEmpty || allAppsEnabled) {
+                        AppResults(
+                            apps = apps,
+                            highlightedItem = bestMatch as? Application,
+                            columns = columns,
+                            reverse = reverse,
+                            showList = showList,
+                            selectedIndex = selectedAppIndex,
+                            onSelect = { selectedAppIndex = it },
+                        )
                     }
-                }
 
-                if (isSearchEmpty && profiles.size > 1 && allAppsEnabled) {
-                    val visibleProfiles by derivedStateOf {
-                        profiles.filter { profileStates[it.type]?.hidden == false }
+                    if (!isSearchEmpty) {
+
+                        ShortcutResults(
+                            shortcuts = appShortcuts,
+                            missingPermission = missingShortcutsPermission,
+                            onPermissionRequest = {
+                                viewModel.requestAppShortcutPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableAppShortcutSearch()
+                            },
+                            reverse = reverse,
+                            selectedIndex = selectedShortcutIndex,
+                            onSelect = { selectedShortcutIndex = it },
+                            highlightedItem = bestMatch as? AppShortcut,
+                            truncate = expandedCategory != SearchCategory.Shortcuts,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Shortcuts)
+                            },
+                        )
+
+                        UnitConverterResults(
+                            converters = unitConverter,
+                            reverse = reverse,
+                            truncate = expandedCategory != SearchCategory.UnitConverter,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.UnitConverter)
+                            }
+                        )
+
+                        CalculatorResults(
+                            calculator,
+                            reverse = reverse
+                        )
+
+                        CalendarResults(
+                            events = events,
+                            missingPermission = missingCalendarPermission,
+                            onPermissionRequest = {
+                                viewModel.requestCalendarPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableCalendarSearch()
+                            },
+                            reverse = reverse,
+                            selectedIndex = selectedCalendarIndex,
+                            onSelect = { selectedCalendarIndex = it },
+                            highlightedItem = bestMatch as? CalendarEvent,
+                            truncate = expandedCategory != SearchCategory.Calendar,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Calendar)
+                            }
+                        )
+
+                        ContactResults(
+                            contacts = contacts,
+                            missingPermission = missingContactsPermission,
+                            onPermissionRequest = {
+                                viewModel.requestContactsPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableContactsSearch()
+                            },
+                            reverse = reverse,
+                            selectedIndex = selectedContactIndex,
+                            onSelect = { selectedContactIndex = it },
+                            highlightedItem = bestMatch as? Contact,
+                            truncate = expandedCategory != SearchCategory.Contacts,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Contacts)
+                            },
+                        )
+
+                        LocationResults(
+                            locations = locations,
+                            missingPermission = missingLocationPermission,
+                            onPermissionRequest = {
+                                viewModel.requestLocationPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableLocationSearch()
+                            },
+                            reverse = reverse,
+                            selectedIndex = selectedLocationIndex,
+                            onSelect = { selectedLocationIndex = it },
+                            highlightedItem = bestMatch as? Location,
+                            truncate = expandedCategory != SearchCategory.Location,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Location)
+                            }
+                        )
+                        ArticleResults(
+                            articles = wikipedia,
+                            selectedIndex = selectedArticleIndex,
+                            onSelect = { selectedArticleIndex = it },
+                            highlightedItem = bestMatch as? Article,
+                            reverse = reverse,
+                        )
+                        WebsiteResults(
+                            websites = website,
+                            selectedIndex = selectedWebsiteIndex,
+                            onSelect = { selectedWebsiteIndex = it },
+                            highlightedItem = bestMatch as? Website,
+                            reverse = reverse,
+                        )
+                        FileResults(
+                            files = files,
+                            onPermissionRequest = {
+                                viewModel.requestFilesPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableFilesSearch()
+                            },
+                            reverse = reverse,
+                            highlightedItem = bestMatch as? File,
+                            missingPermission = missingFilesPermission,
+                            selectedIndex = selectedFileIndex,
+                            onSelect = {
+                                selectedFileIndex = it
+                            },
+                            truncate = expandedCategory != SearchCategory.Files,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Files)
+                            }
+                        )
                     }
-                    val selectedProfile = visibleProfiles.getOrNull(selectedAppProfileIndex) ?: visibleProfiles.firstOrNull()
-                    AppResults(
-                        apps = when (selectedProfile?.type) {
-                            Profile.Type.Private -> privateApps
-                            Profile.Type.Work -> workApps
-                            else -> apps
-                        },
-                        highlightedItem = bestMatch as? Application,
-                        profiles = visibleProfiles,
-                        profileStates = profileStates,
-                        selectedProfile = visibleProfiles.getOrNull(selectedAppProfileIndex),
-                        onProfileSelected = {
-                            selectedAppProfileIndex = visibleProfiles.indexOf(it)
-                            onHideKeyboard()
-                        },
-                        onProfileLockChange = { p, l ->
-                            viewModel.setProfileLock(p, l)
-                        },
-                        columns = columns,
-                        reverse = reverse,
-                        showProfileLockControls = hasProfilesPermission,
-                        showList = showList,
-                        selectedIndex = selectedAppIndex,
-                        onSelect = { selectedAppIndex = it },
-                    )
-                } else if (!isSearchEmpty || allAppsEnabled) {
-                    AppResults(
-                        apps = apps,
-                        highlightedItem = bestMatch as? Application,
-                        columns = columns,
-                        reverse = reverse,
-                        showList = showList,
-                        selectedIndex = selectedAppIndex,
-                        onSelect = { selectedAppIndex = it },
-                    )
-                }
-
-                if (!isSearchEmpty) {
-
-                    ShortcutResults(
-                        shortcuts = appShortcuts,
-                        missingPermission = missingShortcutsPermission,
-                        onPermissionRequest = {
-                            viewModel.requestAppShortcutPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableAppShortcutSearch()
-                        },
-                        reverse = reverse,
-                        selectedIndex = selectedShortcutIndex,
-                        onSelect = { selectedShortcutIndex = it },
-                        highlightedItem = bestMatch as? AppShortcut,
-                        truncate = expandedCategory != SearchCategory.Shortcuts,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Shortcuts)
-                        },
-                    )
-
-                    UnitConverterResults(
-                        converters = unitConverter,
-                        reverse = reverse,
-                        truncate = expandedCategory != SearchCategory.UnitConverter,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.UnitConverter)
-                        }
-                    )
-
-                    CalculatorResults(
-                        calculator,
-                        reverse = reverse
-                    )
-
-                    CalendarResults(
-                        events = events,
-                        missingPermission = missingCalendarPermission,
-                        onPermissionRequest = {
-                            viewModel.requestCalendarPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableCalendarSearch()
-                        },
-                        reverse = reverse,
-                        selectedIndex = selectedCalendarIndex,
-                        onSelect = { selectedCalendarIndex = it },
-                        highlightedItem = bestMatch as? CalendarEvent,
-                        truncate = expandedCategory != SearchCategory.Calendar,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Calendar)
-                        }
-                    )
-
-                    ContactResults(
-                        contacts = contacts,
-                        missingPermission = missingContactsPermission,
-                        onPermissionRequest = {
-                            viewModel.requestContactsPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableContactsSearch()
-                        },
-                        reverse = reverse,
-                        selectedIndex = selectedContactIndex,
-                        onSelect = { selectedContactIndex = it },
-                        highlightedItem = bestMatch as? Contact,
-                        truncate = expandedCategory != SearchCategory.Contacts,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Contacts)
-                        },
-                    )
-
-                    LocationResults(
-                        locations = locations,
-                        missingPermission = missingLocationPermission,
-                        onPermissionRequest = {
-                            viewModel.requestLocationPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableLocationSearch()
-                        },
-                        reverse = reverse,
-                        selectedIndex = selectedLocationIndex,
-                        onSelect = { selectedLocationIndex = it },
-                        highlightedItem = bestMatch as? Location,
-                        truncate = expandedCategory != SearchCategory.Location,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Location)
-                        }
-                    )
-                    ArticleResults(
-                        articles = wikipedia,
-                        selectedIndex = selectedArticleIndex,
-                        onSelect = { selectedArticleIndex = it },
-                        highlightedItem = bestMatch as? Article,
-                        reverse = reverse,
-                    )
-                    WebsiteResults(
-                        websites = website,
-                        selectedIndex = selectedWebsiteIndex,
-                        onSelect = { selectedWebsiteIndex = it },
-                        highlightedItem = bestMatch as? Website,
-                        reverse = reverse,
-                    )
-                    FileResults(
-                        files = files,
-                        onPermissionRequest = {
-                            viewModel.requestFilesPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableFilesSearch()
-                        },
-                        reverse = reverse,
-                        highlightedItem = bestMatch as? File,
-                        missingPermission = missingFilesPermission,
-                        selectedIndex = selectedFileIndex,
-                        onSelect = {
-                            selectedFileIndex = it
-                        },
-                        truncate = expandedCategory != SearchCategory.Files,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Files)
-                        }
-                    )
                 }
             }
+
         }
-
     }
 
 
