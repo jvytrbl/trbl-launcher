@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.diagnostics
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
@@ -258,6 +260,7 @@ object PerformanceMonitor {
                     minute(now)
                     val index = (now - startedAt - 30_000).coerceAtLeast(0) / 60_000
                     val m = minutes.lastOrNull { it.minute <= index } ?: minute(now)
+                    if (m.frames == 0) memoryAway = memoryBreakdown()
                     m.heapMb = heap
                     m.pssMb = pss
                     m.cpuMs = cpu - lastCpu
@@ -267,6 +270,25 @@ object PerformanceMonitor {
                 handler.postDelayed(this, 60_000)
             }
         })
+    }
+
+    /** What the memory was used for in the last minute in which the launcher was not on screen */
+    private var memoryAway: String? = null
+
+    private fun memoryBreakdown(): String {
+        val info = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
+        return listOf(
+            "pictures and native" to "summary.native-heap", "graphics" to "summary.graphics",
+            "Java" to "summary.java-heap", "code" to "summary.code", "other" to "summary.private-other",
+            "swapped out" to "summary.total-swap",
+        ).joinToString { (name, key) -> "$name ${(info.getMemoryStat(key)?.toIntOrNull() ?: 0) / 1024} MB" }
+    }
+
+    private fun accessibility(context: Context): String {
+        val manager = context.getSystemService(AccessibilityManager::class.java)
+        val running = manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        val own = running.any { it.resolveInfo.serviceInfo.packageName == context.packageName }
+        return "${if (own) "this launcher's is on" else "this launcher's is off"}, ${running.size} on in total"
     }
 
     /** A plain text report to copy into a chat */
@@ -294,6 +316,9 @@ object PerformanceMonitor {
             val minutesRunning = (now - startedAt) / 60_000
             val cpu = Process.getElapsedCpuTime() - startCpu
             appendLine("## Launcher")
+        appendLine("- Memory now: ${memoryBreakdown()}")
+        appendLine("- Memory while in other apps: ${memoryAway ?: "not measured yet"}")
+        appendLine("- Accessibility services: ${accessibility(context)}")
             appendLine("- Recording for: $minutesRunning min")
             appendLine("- Process running for: ${(now - Process.getStartElapsedRealtime()) / 60_000} min")
             appendLine("- Processor time used while recording: ${cpu / 1000} s")

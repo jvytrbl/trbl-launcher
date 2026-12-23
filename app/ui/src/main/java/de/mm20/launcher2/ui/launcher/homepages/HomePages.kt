@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
@@ -56,7 +57,6 @@ import de.mm20.launcher2.icons.IconService
 import androidx.compose.runtime.State
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -119,8 +119,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.spring
 import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -199,6 +197,12 @@ private class Geometry {
     val slots = mutableMapOf<HomeSlot, Rect>()
     val actions = mutableMapOf<DropAction, Rect>()
     val folderApps = mutableMapOf<String, Rect>()
+
+    /** The icons of the folders, which open folders grow out of */
+    val folderIcons = mutableMapOf<HomeSlot, Rect>()
+
+    /** The folder that is open or on its way, whose icon is part of the motion and not in its cell */
+    var movingFolder by mutableStateOf<HomeSlot?>(null)
 
     /** Widgets by id: their page and bounds */
     val widgets = mutableMapOf<String, Pair<Int, Rect>>()
@@ -631,45 +635,55 @@ internal fun HomePages(
             // Closes when the folder is gone, for example after its second to last app was moved out
             if (folderSlot != null && folder == null && storedLayout != null) openFolder = null
         }
-        AnimatedVisibility(
-            visible = folder != null,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(200)),
-        ) {
+        // The last folder is kept while it closes
+        val motion = remember { FolderMotion() }
+        var shownFolder by remember { mutableStateOf<HomeItem.Folder?>(null) }
+        if (folder != null && geometry.movingFolder == folderSlot) shownFolder = folder
+        val focusManager = LocalFocusManager.current
+        LaunchedEffect(folderSlot, folder != null) {
+            if (folder != null) {
+                if (geometry.movingFolder != folderSlot) motion.snapToIcon()
+                shownFolder = folder
+                geometry.movingFolder = folderSlot
+                motion.open()
+            } else if (geometry.movingFolder != null) {
+                focusManager.clearFocus()
+                motion.close()
+                geometry.movingFolder = null
+                shownFolder = null
+            }
+        }
+        val movingSlot = geometry.movingFolder
+        val shown = shownFolder
+        if (movingSlot != null && shown != null) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { openFolder = null }
+                    .drawBehind {
+                        drawRect(Color.Black, alpha = 0.42f * motion.progress.coerceIn(0f, 1f))
+                    }
+                    .then(
+                        if (folder == null) Modifier else Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { openFolder = null }
+                    )
             )
-        }
-        AnimatedVisibility(
-            visible = folder != null,
-            enter = fadeIn(tween(220)) + scaleIn(spring(dampingRatio = 0.75f, stiffness = 500f), 0.85f),
-            exit = fadeOut(tween(180)) + scaleOut(tween(180), 0.9f),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .imePadding(),
-        ) {
-            // Keeps showing the last folder while it closes
-            var shown by remember { mutableStateOf(folder) }
-            var shownSlot by remember { mutableStateOf(folderSlot) }
-            if (folder != null) {
-                shown = folder; shownSlot = folderSlot
-            }
-            val f = shown
-            val s = shownSlot
-            if (f != null && s != null) {
-                FolderPanel(
-                    folder = f,
-                    apps = apps,
-                    geometry = geometry,
-                    onRename = { viewModel.renameFolder(s, it) },
-                )
-            }
+            FolderGrowLayout(
+                progress = { motion.progress },
+                origin = { geometry.folderIcons[movingSlot] },
+                background = { Box(glassModifier(FolderShape)) },
+                icon = { FolderIcon(shown, apps, homeIconSize()) },
+                content = {
+                    FolderPanel(
+                        folder = shown,
+                        apps = apps,
+                        geometry = geometry,
+                        onRename = { viewModel.renameFolder(movingSlot, it) },
+                    )
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         // While dragging: where to hold to reach the next or previous page
@@ -1065,7 +1079,11 @@ private fun Cell(
             Box(Modifier.scale(scale)) {
                 when (item) {
                     is HomeItem.App -> apps[item.key]?.let { AppCell(it, iconSize, editMode, showLabel) }
-                    is HomeItem.Folder -> FolderCell(item, apps, iconSize, editMode, showLabel) { onOpenFolder(slot) }
+                    is HomeItem.Folder -> FolderCell(
+                        item, apps, iconSize, editMode, showLabel,
+                        onIconPlaced = { c -> geometry.place(c)?.let { geometry.folderIcons[slot] = it } },
+                        isMoving = geometry.movingFolder == slot,
+                    ) { onOpenFolder(slot) }
                 }
             }
         }
@@ -1149,6 +1167,8 @@ private fun FolderCell(
     iconSize: Dp,
     editMode: Boolean,
     showLabel: Boolean,
+    onIconPlaced: (LayoutCoordinates) -> Unit,
+    isMoving: Boolean,
     onOpen: () -> Unit,
 ) {
     Column(
@@ -1162,7 +1182,11 @@ private fun FolderCell(
             .semantics { contentDescription = folder.name },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        FolderIcon(folder, apps, iconSize)
+        Box(
+            Modifier
+                .onGloballyPositioned(onIconPlaced)
+                .graphicsLayer { alpha = if (isMoving) 0f else 1f }
+        ) { FolderIcon(folder, apps, iconSize) }
         if (showLabel) Label(folder.name)
     }
 }
@@ -1175,7 +1199,6 @@ private fun FolderPanel(
     geometry: Geometry,
     onRename: (String) -> Unit,
 ) {
-    val shape = RoundedCornerShape(34.dp)
     val focusManager = LocalFocusManager.current
     var name by remember(folder.keys.firstOrNull()) { mutableStateOf(folder.name) }
     DisposableEffect(Unit) {
@@ -1187,9 +1210,7 @@ private fun FolderPanel(
     }
     Column(
         modifier = Modifier
-            .padding(horizontal = 24.dp)
             .fillMaxWidth()
-            .then(glassModifier(shape))
             // Taps on the panel itself do not close it
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .padding(top = 18.dp, bottom = 24.dp, start = 8.dp, end = 8.dp),

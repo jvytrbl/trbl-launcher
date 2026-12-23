@@ -267,7 +267,7 @@ class IconService internal constructor(
         icon = provs.getFirstIcon(searchable, size)
 
         if (icon != null) {
-            icon = icon.transform(transforms)
+            icon = icon.transform(transforms).compact(context.resources, size)
 
             cache.put(
                 cacheKey,
