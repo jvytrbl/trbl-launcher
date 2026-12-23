@@ -35,13 +35,8 @@ import de.mm20.launcher2.ui.ktx.toPixels
 import de.mm20.launcher2.ui.launcher.search.apps.AppItem
 import de.mm20.launcher2.ui.launcher.search.calendar.CalendarItem
 import de.mm20.launcher2.ui.launcher.search.common.SearchableItemVM
-import de.mm20.launcher2.ui.launcher.search.contacts.ContactItem
-import de.mm20.launcher2.ui.launcher.search.files.FileItem
 import de.mm20.launcher2.ui.launcher.search.listItemViewModel
-import de.mm20.launcher2.ui.launcher.search.location.LocationItem
 import de.mm20.launcher2.ui.launcher.search.shortcut.AppShortcutItem
-import de.mm20.launcher2.ui.launcher.search.website.WebsiteItem
-import de.mm20.launcher2.ui.launcher.search.wikipedia.ArticleItem
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 
 @Composable
@@ -102,40 +97,6 @@ fun ListItem(
                         onBack = { onShowDetails(false) }
                     )
                 }
-                is Contact -> {
-                    ContactItem(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                enabled = !showDetails,
-                                onClick = { onShowDetails(true) },
-                                onLongClick = { onShowDetails(true) }
-                            ),
-                        contact = item,
-                        showDetails = showDetails,
-                        onBack = { onShowDetails(false) }
-                    )
-                }
-
-                is File -> {
-                    FileItem(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                enabled = !showDetails,
-                                onClick = {
-                                    if (!viewModel.launch(context, bounds)) {
-                                        onShowDetails(true)
-                                    }
-                                },
-                                onLongClick = { onShowDetails(true) }
-                            ),
-                        file = item,
-                        showDetails = showDetails,
-                        onBack = { onShowDetails(false) }
-                    )
-                }
-
                 is CalendarEvent -> {
                     CalendarItem(
                         modifier = Modifier
@@ -146,20 +107,6 @@ fun ListItem(
                                 onLongClick = { onShowDetails(true) }
                             ),
                         calendar = item,
-                        showDetails = showDetails,
-                        onBack = { onShowDetails(false) }
-                    )
-                }
-
-                is Location -> {
-                    LocationItem(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                enabled = !showDetails,
-                                onClick = { onShowDetails(true) },
-                                onLongClick = { onShowDetails(true) }),
-                        location = item,
                         showDetails = showDetails,
                         onBack = { onShowDetails(false) }
                     )
@@ -184,41 +131,6 @@ fun ListItem(
                     )
                 }
 
-                is Article -> {
-                    ArticleItem(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                enabled = !showDetails,
-                                onClick = {
-                                    if (!viewModel.launch(context, bounds)) {
-                                        onShowDetails(true)
-                                    }
-                                },
-                                onLongClick = { onShowDetails(true) }),
-                        showDetails = showDetails,
-                        onBack = { onShowDetails(false) },
-                        article = item,
-                    )
-                }
-
-                is Website -> {
-                    WebsiteItem(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                enabled = !showDetails,
-                                onClick = {
-                                    if (!viewModel.launch(context, bounds)) {
-                                        onShowDetails(true)
-                                    }
-                                },
-                                onLongClick = { onShowDetails(true) }),
-                        website = item,
-                        onBack = { onShowDetails(false) },
-                        showDetails = showDetails,
-                    )
-                }
             }
 
         }

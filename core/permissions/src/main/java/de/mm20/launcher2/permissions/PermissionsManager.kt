@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -19,7 +18,6 @@ import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.ktx.tryStartActivity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import androidx.core.net.toUri
 import de.mm20.launcher2.ktx.isAtLeastFullApiLevel
 
 interface PermissionsManager {
@@ -61,14 +59,10 @@ enum class PermissionGroup {
     Calendar,
     Tasks,
     Location,
-    Contacts,
-    ExternalStorage,
     Notifications,
     AppShortcuts,
     Accessibility,
     ManageProfiles,
-    Call,
-    LocalNetwork,
     LockApps,
 }
 
@@ -84,12 +78,6 @@ internal class PermissionsManagerImpl(
     private val tasksPermissionState = MutableStateFlow(
         checkPermissionOnce(PermissionGroup.Tasks)
     )
-    private val contactsPermissionState = MutableStateFlow(
-        checkPermissionOnce(PermissionGroup.Contacts)
-    )
-    private val externalStoragePermissionState = MutableStateFlow(
-        checkPermissionOnce(PermissionGroup.ExternalStorage)
-    )
     private val locationPermissionState = MutableStateFlow(
         checkPermissionOnce(PermissionGroup.Location)
     )
@@ -103,12 +91,6 @@ internal class PermissionsManagerImpl(
     )
     private val lockAppsPermissionState = MutableStateFlow(
         checkPermissionOnce(PermissionGroup.LockApps)
-    )
-    private val callPermissionState = MutableStateFlow(
-        checkPermissionOnce(PermissionGroup.Call)
-    )
-    private val localNetworkPermissionState = MutableStateFlow(
-        checkPermissionOnce(PermissionGroup.LocalNetwork)
     )
 
     override fun requestPermission(context: AppCompatActivity, permissionGroup: PermissionGroup) {
@@ -135,31 +117,6 @@ internal class PermissionsManagerImpl(
                     locationPermissions,
                     permissionGroup.ordinal
                 )
-            }
-
-            PermissionGroup.Contacts -> {
-                ActivityCompat.requestPermissions(
-                    context,
-                    contactPermissions,
-                    permissionGroup.ordinal
-                )
-            }
-
-            PermissionGroup.ExternalStorage -> {
-                if (isAtLeastApiLevel(Build.VERSION_CODES.R)) {
-                    val intent =
-                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).also {
-                            it.data = "package:${context.packageName}".toUri()
-                        }
-                    context.tryStartActivity(intent)
-                    pendingPermissionRequests.add(PermissionGroup.ExternalStorage)
-                } else {
-                    ActivityCompat.requestPermissions(
-                        context,
-                        externalStoragePermissions,
-                        permissionGroup.ordinal
-                    )
-                }
             }
 
             PermissionGroup.Notifications -> {
@@ -194,21 +151,6 @@ internal class PermissionsManagerImpl(
                 }
             }
 
-            PermissionGroup.Call -> {
-                ActivityCompat.requestPermissions(
-                    context,
-                    callPermissions,
-                    permissionGroup.ordinal
-                )
-            }
-
-            PermissionGroup.LocalNetwork -> {
-                ActivityCompat.requestPermissions(
-                    context,
-                    localNetworkPermissions,
-                    permissionGroup.ordinal
-                )
-            }
         }
     }
 
@@ -224,18 +166,6 @@ internal class PermissionsManagerImpl(
 
             PermissionGroup.Location -> {
                 locationPermissions.any { context.checkPermission(it) }
-            }
-
-            PermissionGroup.Contacts -> {
-                contactPermissions.all { context.checkPermission(it) }
-            }
-
-            PermissionGroup.ExternalStorage -> {
-                if (isAtLeastApiLevel(Build.VERSION_CODES.R)) {
-                    Environment.isExternalStorageManager()
-                } else {
-                    externalStoragePermissions.all { context.checkPermission(it) }
-                }
             }
 
             PermissionGroup.Notifications -> {
@@ -262,12 +192,6 @@ internal class PermissionsManagerImpl(
                 accessibilityPermissionState.value
             }
 
-            PermissionGroup.Call -> {
-                callPermissions.all { context.checkPermission(it) }
-            }
-            PermissionGroup.LocalNetwork -> {
-                !isAtLeastApiLevel(37) || localNetworkPermissions.all { context.checkPermission(it) }
-            }
         }
     }
 
@@ -276,15 +200,11 @@ internal class PermissionsManagerImpl(
             PermissionGroup.Calendar -> calendarPermissionState
             PermissionGroup.Tasks -> tasksPermissionState
             PermissionGroup.Location -> locationPermissionState
-            PermissionGroup.Contacts -> contactsPermissionState
-            PermissionGroup.ExternalStorage -> externalStoragePermissionState
             PermissionGroup.Notifications -> notificationsPermissionState
             PermissionGroup.AppShortcuts -> appShortcutsPermissionState
             PermissionGroup.Accessibility -> accessibilityPermissionState
             PermissionGroup.ManageProfiles -> manageProfilesPermissionState
-            PermissionGroup.Call -> callPermissionState
             PermissionGroup.LockApps -> lockAppsPermissionState
-            PermissionGroup.LocalNetwork -> localNetworkPermissionState
         }
     }
 
@@ -299,20 +219,15 @@ internal class PermissionsManagerImpl(
             PermissionGroup.Calendar -> calendarPermissionState.value = granted
             PermissionGroup.Tasks -> tasksPermissionState.value = granted
             PermissionGroup.Location -> locationPermissionState.value = granted
-            PermissionGroup.Contacts -> contactsPermissionState.value = granted
-            PermissionGroup.ExternalStorage -> externalStoragePermissionState.value = granted
             PermissionGroup.Notifications -> notificationsPermissionState.value = granted
             PermissionGroup.AppShortcuts -> appShortcutsPermissionState.value = granted
             PermissionGroup.Accessibility -> accessibilityPermissionState.value = granted
             PermissionGroup.ManageProfiles -> manageProfilesPermissionState.value = granted
-            PermissionGroup.Call -> callPermissionState.value = granted
-            PermissionGroup.LocalNetwork -> localNetworkPermissionState.value = granted
             PermissionGroup.LockApps -> lockAppsPermissionState.value = granted
         }
     }
 
     override fun onResume() {
-        externalStoragePermissionState.value = checkPermissionOnce(PermissionGroup.ExternalStorage)
         appShortcutsPermissionState.value = checkPermissionOnce(PermissionGroup.AppShortcuts)
         manageProfilesPermissionState.value = checkPermissionOnce(PermissionGroup.ManageProfiles)
     }
@@ -330,14 +245,6 @@ internal class PermissionsManagerImpl(
         private val taskPermissions = arrayOf("org.tasks.permission.READ_TASKS")
         private val locationPermissions = arrayOf(
             Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.ACCESS_FINE_LOCATION
         )
-        private val contactPermissions = arrayOf(Manifest.permission.READ_CONTACTS)
-        private val externalStoragePermissions = arrayOf(
-            Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
-        )
-        private val callPermissions = arrayOf(Manifest.permission.CALL_PHONE)
-        private val localNetworkPermissions = arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 }

@@ -35,7 +35,6 @@ import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.component.preferences.SwitchPreference
 import de.mm20.launcher2.ui.locals.LocalBackStack
 import de.mm20.launcher2.ui.settings.locale.LocaleSettingsRoute
-import de.mm20.launcher2.weather.breezy.BreezyWeatherProvider
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -100,18 +99,7 @@ fun WeatherIntegrationSettingsScreen() {
         }
         item {
             PreferenceCategory(title = stringResource(R.string.preference_category_location)) {
-                if (selectedProviderInfo?.id == BreezyWeatherProvider.Id) {
-                    Preference(
-                        title = stringResource(R.string.preference_location),
-                        summary = stringResource(R.string.preference_location_breezy),
-                        onClick = {
-                            val intent =
-                                context.packageManager.getLaunchIntentForPackage("org.breezyweather")
-                                    ?: return@Preference
-                            context.tryStartActivity(intent)
-                        }
-                    )
-                } else if (selectedProviderInfo?.managedLocation == true) {
+                if (selectedProviderInfo?.managedLocation == true) {
                     Preference(
                         title = stringResource(R.string.preference_location_managed),
                         summary = stringResource(R.string.preference_location_managed_summary),

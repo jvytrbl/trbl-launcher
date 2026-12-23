@@ -52,10 +52,7 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.coil.core)
 
-    implementation(project(":data:calculator"))
-    implementation(project(":data:unitconverter"))
     implementation(project(":data:customattrs"))
-    implementation(project(":data:search-actions"))
 
     implementation(project(":core:base"))
     implementation(project(":core:preferences"))

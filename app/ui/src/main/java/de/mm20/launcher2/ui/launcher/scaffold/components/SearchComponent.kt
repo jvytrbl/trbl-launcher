@@ -55,7 +55,7 @@ internal class SearchComponent(
             }
         }
 
-        SideEffect(searchVM.searchQuery.value, searchVM.filters.value) {
+        SideEffect(searchVM.searchQuery.value) {
             if (state.currentProgress > 0f && state.currentProgress < 1f) return@SideEffect
             lazyListState.requestScrollToItem(0, 0)
         }

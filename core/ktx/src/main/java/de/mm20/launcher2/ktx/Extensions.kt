@@ -26,7 +26,9 @@ fun isAtLeastApiLevel(apiLevel: Int): Boolean {
 }
 
 fun isAtLeastFullApiLevel(apiLevel: Int): Boolean {
-    return Build.VERSION.SDK_INT_FULL >= apiLevel
+    // Only there since Android 16; the last five digits are the minor version
+    val full = if (Build.VERSION.SDK_INT >= 36) Build.VERSION.SDK_INT_FULL else Build.VERSION.SDK_INT * 100_000
+    return full >= apiLevel
 }
 
 inline fun <reified T> Any?.castTo(): T {

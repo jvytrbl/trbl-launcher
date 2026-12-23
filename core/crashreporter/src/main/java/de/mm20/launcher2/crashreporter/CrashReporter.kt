@@ -31,8 +31,12 @@ object CrashReporter {
         return files?.map { CrashReport.fromFile(it, false) } ?: emptyList()
     }
 
-    suspend fun getCrashReport(filePath: String): CrashReport {
-        return CrashReport.fromFile(File(filePath), true)
+    /** Null for a file that is not a crash report: other apps can ask to show one by its path */
+    suspend fun getCrashReport(filePath: String): CrashReport? = withContext(Dispatchers.IO) {
+        val folder = File(CrashReporter.getCrashReportPath()?.takeIf { it.isNotEmpty() } ?: CrashUtil.getDefaultPath())
+        val file = File(filePath).canonicalFile
+        if (file.parentFile != folder.canonicalFile || !file.isFile) null
+        else CrashReport.fromFile(file, true)
     }
 
     fun getDeviceInformation(context: Context): DeviceInfo {

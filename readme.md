@@ -1,8 +1,8 @@
 # trbl-launcher
 
 A personal Android launcher with a smoky, liquid-glass look, built on top of
-[Kvaesitso](https://github.com/MM2-0/Kvaesitso). It keeps Kvaesitso's fast search and adds home
-pages, a music experience with synced lyrics, and a calmer, minimal style.
+[Kvaesitso](https://github.com/MM2-0/Kvaesitso). It adds home pages, a music experience with synced
+lyrics, and a calmer, minimal style, and leaves out what a personal launcher does not need.
 
 Made for a Google Pixel 7, it runs on Android 8.0 or higher.
 
@@ -20,6 +20,20 @@ Made for a Google Pixel 7, it runs on Android 8.0 or higher.
 - **Widgets on app pages**, from the launcher or other apps, in any size. Resize them with the
   corner handle and move them by holding. Apps under a widget move to free spots.
 - **Home button** always goes back to page 1.
+
+### App list
+- All apps on one sheet of smoky glass, grouped by first letter. Slide along the letters on the
+  right to jump.
+- **Search finds apps, and only apps.** Kvaesitso's search for files, contacts, events, places,
+  Wikipedia, websites and units is removed, with its permissions.
+
+### Widgets
+- **Phone status:** battery, storage, memory, connection, screen time and data use, more of it the
+  larger the widget.
+- **trblwave:** the current sound of the [trblwave](https://github.com/jvytrbl/sound-equalizer)
+  equalizer, with on/off and Normal.
+- **Other apps' widgets as smoke glass:** dark, light and colourful ones. Pictures keep their
+  colours. Turn it off under Settings → Home screen → Smoke glass widgets.
 
 ### Smoke mono icons
 White symbols on dark smoky circles, with a fine rim and a soft shadow, on the home pages, dock and
@@ -48,9 +62,13 @@ apps' own colours. Turn it off under Settings → Home screen → Home page icon
   search field don't open the keyboard by themselves.
 - The charging animation is off by default. It can be turned on again in Settings.
 
+### Private and safe
+- No access to files, contacts, calls or exact location. Only encrypted internet connections.
+- No calendar, location, notification or usage access unless you allow it.
+
 ### Diagnostics
 Settings → Diagnostics records smoothness per screen, memory, processor time per minute and per
-part of the launcher, notification updates and search speed. **Copy** or **Share** gives a plain
+part of the launcher, notification updates, search speed, and how warm and fast the phone itself is. **Copy** or **Share** gives a plain
 text report.
 
 ## Installation

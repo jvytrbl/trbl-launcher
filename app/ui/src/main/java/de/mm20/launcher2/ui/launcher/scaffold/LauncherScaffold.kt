@@ -117,7 +117,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.preferences.SearchBarStyle
-import de.mm20.launcher2.searchactions.actions.SearchAction
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.animation.FixedDurationScale
 import de.mm20.launcher2.ui.component.SearchBarLevel
@@ -134,7 +133,6 @@ import de.mm20.launcher2.ui.launcher.scaffold.components.ScaffoldComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SearchComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.WidgetsComponent
 import de.mm20.launcher2.ui.launcher.search.SearchVM
-import de.mm20.launcher2.ui.launcher.search.filters.KeyboardFilterBar
 import de.mm20.launcher2.ui.launcher.searchbar.LauncherSearchBar
 import de.mm20.launcher2.ui.theme.transparency.transparency
 import dev.chrisbanes.haze.HazeInput
@@ -1051,11 +1049,6 @@ internal fun LauncherScaffold(
         .let { if (config.showNavBar) it.union(WindowInsets.navigationBars) else it }
 
     val searchVM = viewModel<SearchVM>()
-    val searchActions = searchVM.searchActionResults
-    val highlightedResult by searchVM.bestMatch
-    val filters by searchVM.filters
-    val filterBar by searchVM.filterBar.collectAsStateWithLifecycle(false)
-    val filterBarItems by searchVM.filterBarItems.collectAsStateWithLifecycle(emptyList())
     val launchOnEnter by searchVM.launchOnEnter.collectAsStateWithLifecycle(false)
 
     val hazeState = rememberHazeState()
@@ -1140,31 +1133,8 @@ internal fun LauncherScaffold(
 
         val searchBarHeight by animateDpAsState(
             if (state.isSearchBarHidden) 0.dp
-            else if (searchActions.isEmpty()) 56.dp
-            else 104.dp
+            else 56.dp
         )
-
-        // Derived, so that the launcher is not recomposed for every frame of a swipe
-        val isSearchPageSettled by remember(state, config) {
-            derivedStateOf {
-                state.currentProgress == 1f && state.currentComponent is SearchComponent ||
-                        state.currentProgress == 0f && config.homeComponent is SearchComponent
-            }
-        }
-        val isFilterBarVisible = isSearchPageSettled && filterBar && WindowInsets.isImeVisible
-
-        // The keyboard position changes with every frame, only read it if it is needed
-        val imeProgress = if (!isFilterBarVisible) 0f else {
-            val imeCurrent = WindowInsets.ime.getBottom(LocalDensity.current).toFloat()
-            val imeSource =
-                WindowInsets.imeAnimationSource.getBottom(LocalDensity.current).toFloat()
-            val imeTarget =
-                WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current).toFloat()
-            (imeCurrent / (imeSource - imeTarget).absoluteValue.coerceAtLeast(imeCurrent))
-                .coerceIn(0f, 1f)
-        }
-
-        val filterBarHeight by animateDpAsState(if (isFilterBarVisible) imeProgress * 50.dp else 0.dp)
 
         LaunchedEffect(state) {
             config.homeComponent.onPreActivate(state)
@@ -1396,10 +1366,6 @@ internal fun LauncherScaffold(
                 bottom = if (config.searchBarPosition == SearchBarPosition.Bottom) searchBarHeight + 8.dp else 8.dp
             )
 
-            val filterBarInsets = WindowInsets(
-                bottom = filterBarHeight
-            )
-
             val systemGestureBottomInset =
                 WindowInsets.systemGestures.getBottom(LocalDensity.current)
 
@@ -1465,7 +1431,7 @@ internal fun LauncherScaffold(
                     .fillMaxSize(),
                 insets = systemBarInsets
                     .let { if (state.currentComponent?.hasIme == true) it.union(WindowInsets.ime) else it }
-                    .add(searchBarInsets).add(filterBarInsets)
+                    .add(searchBarInsets)
                     .asPaddingValues(),
             )
 
@@ -1477,7 +1443,6 @@ internal fun LauncherScaffold(
                         config,
                         systemBarInsets
                             .union(WindowInsets.ime)
-                            .add(filterBarInsets)
                             .asPaddingValues()
                     )
             ) {
@@ -1491,7 +1456,6 @@ internal fun LauncherScaffold(
                     searchBarOffset = { state.visibleSearchBarOffset.roundToInt() },
                     style = config.searchBarStyle,
                     focused = state.isSearchBarFocused,
-                    actions = searchActions,
                     level = { state.searchBarLevel },
                     bottomSearchBar = config.searchBarPosition == SearchBarPosition.Bottom,
                     onFocusChange = {
@@ -1503,28 +1467,11 @@ internal fun LauncherScaffold(
                     onKeyboardActionGo = if (launchOnEnter) {
                         { searchVM.launchBestMatchOrAction(activity) }
                     } else null,
-                    highlightedAction = highlightedResult as? SearchAction,
                     darkColors = config.darkSearchBar,
                     isSearchOpen = state.currentComponent is SearchComponent && state.isSettledOnSecondaryPage ||
                             config.homeComponent is SearchComponent && !state.isSettledOnSecondaryPage,
                 )
             }
-            if (isFilterBarVisible) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .offset(y = (1f - imeProgress) * 50.dp)
-                        .alpha(imeProgress),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    KeyboardFilterBar(
-                        filters = filters,
-                        onFiltersChange = { searchVM.setFilters(it) },
-                        items = filterBarItems
-                    )
-                }
-            }
-
             CapturedAnimatedVisibility(
                 state.unstickProgress > 0f,
                 modifier = Modifier

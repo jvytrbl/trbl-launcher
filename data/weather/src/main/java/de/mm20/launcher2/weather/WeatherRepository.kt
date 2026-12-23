@@ -21,7 +21,6 @@ import de.mm20.launcher2.preferences.LatLon
 import de.mm20.launcher2.preferences.weather.WeatherLocation
 import de.mm20.launcher2.preferences.weather.WeatherSettings
 import de.mm20.launcher2.preferences.weather.WeatherSettingsData
-import de.mm20.launcher2.weather.breezy.BreezyWeatherProvider
 import de.mm20.launcher2.weather.brightsky.BrightSkyProvider
 import de.mm20.launcher2.weather.metno.MetNoProvider
 import de.mm20.launcher2.weather.openweathermap.OpenWeatherMapProvider
@@ -206,15 +205,6 @@ internal class WeatherRepositoryImpl(
                 WeatherProviderInfo(
                     MetNoProvider.Id,
                     context.getString(R.string.provider_metno)
-                )
-            )
-        }
-        if (BreezyWeatherProvider.isAvailable(context)) {
-            providers.add(
-                WeatherProviderInfo(
-                    BreezyWeatherProvider.Id,
-                    context.getString(R.string.provider_breezy),
-                    managedLocation = true
                 )
             )
         }
