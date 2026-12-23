@@ -95,6 +95,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -1236,15 +1239,10 @@ internal fun LauncherScaffold(
             }
         }
 
+        val swipe = remember { SwipeMemory() }
+        val scrollSlop = 16.dp.toPixels()
         val nestedScrollConnection = remember(state) {
             object : NestedScrollConnection {
-                /**
-                 * Whether the page has scrolled during the current swipe. Then reaching its end
-                 * does not open another page: that needs a new swipe. Otherwise scrolling to the
-                 * last widget easily opens the search.
-                 */
-                var hasScrolledContent = false
-
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     if (source != NestedScrollSource.UserInput) return Offset.Zero
 
@@ -1262,9 +1260,9 @@ internal fun LauncherScaffold(
                     source: NestedScrollSource
                 ): Offset {
                     if (source == NestedScrollSource.UserInput) {
-                        if (consumed.y != 0f) hasScrolledContent = true
+                        swipe.scrolled += consumed.y.absoluteValue
                         val isChangingPage = state.currentProgress != 0f && state.currentProgress != 1f
-                        if (hasScrolledContent && !isChangingPage) return Offset.Zero
+                        if (swipe.scrolled > scrollSlop && !isChangingPage) return Offset.Zero
                         state.onDrag(available)
                         return available
                     }
@@ -1272,8 +1270,6 @@ internal fun LauncherScaffold(
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    // The swipe has ended
-                    hasScrolledContent = false
                     return super.onPreFling(available)
                 }
 
@@ -1313,6 +1309,13 @@ internal fun LauncherScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(hazeState)
+                .pointerInput(swipe) {
+                    // A new swipe starts. Only watches, so that the page still gets every touch.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        swipe.scrolled = 0f
+                    }
+                }
                 .nestedScroll(nestedScrollConnection)
                 .draggable2D(
                     state = rememberDraggable2DState {
@@ -1855,4 +1858,14 @@ private fun Modifier.searchBarAnimation(
 
     return this then (component?.searchBarModifier(state, modifier)
         ?: modifier) then Modifier.padding(insets)
+}
+
+/**
+ * Whether the page has scrolled during the current swipe. Then reaching its end does not open
+ * another page: that needs a new swipe. Otherwise scrolling to the last widget easily opens the
+ * search.
+ */
+private class SwipeMemory {
+    /** Pixels scrolled. A list at its end can still move by a fraction of a pixel. */
+    var scrolled = 0f
 }
