@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.component
 
+import androidx.compose.foundation.focusable
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.Animatable
@@ -209,6 +210,9 @@ fun <T> DismissableBottomSheet(
                     modifier = Modifier
                         .statusBarsPadding()
                         .focusRequester(focusRequester)
+                        // Takes the focus itself; otherwise its first text field would get it,
+                        // and open the keyboard
+                        .focusable()
                         .nestedScroll(
                             remember(draggableState) {
                                 BottomSheetNestedScrollConnection(

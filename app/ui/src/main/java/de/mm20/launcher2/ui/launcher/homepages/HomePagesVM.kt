@@ -31,6 +31,7 @@ import android.appwidget.AppWidgetHost
 import de.mm20.launcher2.widgets.AppWidget
 import de.mm20.launcher2.widgets.Widget
 import java.util.UUID
+import de.mm20.launcher2.preferences.ui.SearchUiSettings
 import de.mm20.launcher2.preferences.ui.UiSettings
 
 class HomePagesVM : ViewModel(), KoinComponent {
@@ -41,12 +42,14 @@ class HomePagesVM : ViewModel(), KoinComponent {
     private val widgetRepository: WidgetRepository by inject()
     private val notificationRepository: NotificationRepository by inject()
     private val uiSettings: UiSettings by inject()
+    private val searchUiSettings: SearchUiSettings by inject()
 
     init {
         HomeLayoutStore.init(context)
         HomeIconStyle.init(context)
         removeFavoritesWidgetOnce()
         turnOffChargingAnimationOnce()
+        keepKeyboardClosedOnce()
         viewModelScope.launch {
             notificationRepository.notifications.collect { PerformanceMonitor.onNotificationsChanged() }
         }
@@ -62,6 +65,14 @@ class HomePagesVM : ViewModel(), KoinComponent {
         if (preferences.getBoolean(KEY_CHARGING_OFF, false)) return
         uiSettings.setChargingAnimation(false)
         preferences.edit { putBoolean(KEY_CHARGING_OFF, true) }
+    }
+
+    /** The app list opens without the keyboard, until the search bar is tapped; can be changed in Settings */
+    private fun keepKeyboardClosedOnce() {
+        val preferences = context.getSharedPreferences("home_pages", Context.MODE_PRIVATE)
+        if (preferences.getBoolean(KEY_KEYBOARD_CLOSED, false)) return
+        searchUiSettings.setOpenKeyboard(false)
+        preferences.edit { putBoolean(KEY_KEYBOARD_CLOSED, true) }
     }
 
     private fun removeFavoritesWidgetOnce() {
@@ -165,6 +176,7 @@ class HomePagesVM : ViewModel(), KoinComponent {
     private companion object {
         const val KEY_FAVORITES_REMOVED = "favorites_widget_removed"
         const val KEY_CHARGING_OFF = "charging_animation_off"
+        const val KEY_KEYBOARD_CLOSED = "keyboard_closed"
 
         /** Parent of the widgets on the app pages in the widget repository, apart from page 1's */
         val HomePagesWidgetParent: UUID = UUID.fromString("7a1b5e10-0000-4000-8000-00000000a9e5")
