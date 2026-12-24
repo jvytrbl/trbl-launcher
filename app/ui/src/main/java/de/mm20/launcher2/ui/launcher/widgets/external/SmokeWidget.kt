@@ -111,6 +111,30 @@ internal fun smokeEffect(card: SmokeCard, corner: Float): RenderEffect = RenderE
     }, "content",
 )
 
+/** Whether [view] still has [card], by a very small picture of it */
+internal fun hasCard(view: View, card: SmokeCard): Boolean {
+    if (view.width < 24 || view.height < 24) return false
+    val scale = (40f / min(view.width, view.height)).coerceAtMost(1f)
+    val width = (view.width * scale).roundToInt()
+    val height = (view.height * scale).roundToInt()
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    return try {
+        view.draw(Canvas(bitmap).apply { scale(scale, scale) })
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val same = pixels.count {
+            Color.alpha(it) > 200 && abs(Color.red(it) - Color.red(card.color)) < 5 &&
+                    abs(Color.green(it) - Color.green(card.color)) < 5 && abs(Color.blue(it) - Color.blue(card.color)) < 5
+        }
+        same > card.bounds.width() * scale * card.bounds.height() * scale * 0.1f
+    } catch (_: Exception) {
+        // Some pictures cannot be drawn this way
+        true
+    } finally {
+        bitmap.recycle()
+    }
+}
+
 /** Draws [view] small and looks for its card, or null if it has none, like photos and plain text */
 internal suspend fun findSmokeCard(view: View): SmokeCard? {
     if (view.width < 24 || view.height < 24) return null

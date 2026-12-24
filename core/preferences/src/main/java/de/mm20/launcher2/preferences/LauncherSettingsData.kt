@@ -56,7 +56,7 @@ data class LauncherSettingsData internal constructor(
     val _clockWidgetBatteryPart: Boolean = true,
     @SerialName("clockWidgetBatteryPart2")
     val clockWidgetBatteryPart: BatteryStatusVisibility = BatteryStatusVisibility.Show,
-    val clockWidgetMusicPart: Boolean = true,
+    val clockWidgetMusicPart: Boolean = false,
     val clockWidgetDatePart: Boolean = true,
     val clockWidgetFillHeight: Boolean = false,
     val clockWidgetAlignment: ClockWidgetAlignment = ClockWidgetAlignment.Bottom,
@@ -113,7 +113,7 @@ data class LauncherSettingsData internal constructor(
     val gridList: Boolean = false,
     val gridListIcons: Boolean = true,
 
-    val searchBarStyle: SearchBarStyle = SearchBarStyle.Transparent,
+    val searchBarStyle: SearchBarStyle = SearchBarStyle.Solid,
     val searchBarColors: SearchBarColors = SearchBarColors.Auto,
     val searchBarKeyboard: Boolean = false,
     val searchLaunchOnEnter: Boolean = true,

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.SizeF
 import android.util.SparseIntArray
 import android.view.View
@@ -80,14 +81,21 @@ fun AppWidgetHost(
                 }
                 // Again after each update: some take the colour of the album cover, for example.
                 // Widgets draw a moment later, and lists and pictures may take longer.
-                var first = knownCards[widgetId] == null
+                // All widgets update when the launcher comes back on screen, mostly without a
+                // change, so a small look comes first: a full one takes long enough to be felt.
                 ((view as? WidgetHostView)?.updates ?: flowOf(0)).collectLatest {
-                    for (wait in listOf(if (first) 400L else 80L, 2000L)) {
+                    delay(if (widgetId in knownCards) 700L else 400L)
+                    if (widgetId in knownCards) {
+                        val known = knownCards[widgetId]
+                        val recent = SystemClock.elapsedRealtime() - (lookedAt[widgetId] ?: 0L) < 60_000
+                        if (if (known != null) hasCard(view, known) else recent) return@collectLatest
+                    }
+                    for (wait in listOf(0L, 2000L)) {
                         delay(wait)
                         card = findSmokeCard(view)
                         knownCards[widgetId] = card
+                        lookedAt[widgetId] = SystemClock.elapsedRealtime()
                     }
-                    first = false
                 }
             }
             val density = LocalDensity.current
@@ -157,6 +165,9 @@ fun AppWidgetHost(
 
 /** Where the cards of the widgets were last found, so that the glass is there at once next time */
 private val knownCards = mutableMapOf<Int, SmokeCard?>()
+
+/** When each widget was last looked at closely */
+private val lookedAt = mutableMapOf<Int, Long>()
 
 private fun enableNestedScroll(view: View) {
     if (view is ViewGroup) {

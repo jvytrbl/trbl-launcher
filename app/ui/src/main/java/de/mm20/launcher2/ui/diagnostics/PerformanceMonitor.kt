@@ -250,6 +250,8 @@ object PerformanceMonitor {
     }
 
     private var sampling = false
+    private var samples = 0
+    private var lastPss = 0f
     private var lastCpu = 0L
 
     /** Memory and processor use, once a minute */
@@ -265,7 +267,10 @@ object PerformanceMonitor {
                 val runtime = Runtime.getRuntime()
                 val speed = PhoneSpeed.measure(context)
                 val heap = (runtime.totalMemory() - runtime.freeMemory()) / 1048576f
-                val pss = Debug.getPss() / 1024f
+                // Android needs long to add this up, so away from the screen only now and then
+                if (isVisible || samples % 10 == 0 || lastPss == 0f) lastPss = Debug.getPss() / 1024f
+                samples++
+                val pss = lastPss
                 val cpu = Process.getElapsedCpuTime()
                 val threads = threadTimes()
                 val top = threads.entries
@@ -282,7 +287,7 @@ object PerformanceMonitor {
                     val index = (now - startedAt - 30_000).coerceAtLeast(0) / 60_000
                     val m = minutes.lastOrNull { it.minute <= index } ?: minute(now)
                     // Not right after the start, before the first frame
-                    if (m.frames == 0 && now - startedAt > 50_000) memoryAway = memoryBreakdown()
+                    if (m.frames == 0 && now - startedAt > 50_000 && samples % 10 == 1) memoryAway = memoryBreakdown()
                     m.heapMb = heap
                     m.pssMb = pss
                     m.cpuMs = cpu - lastCpu
