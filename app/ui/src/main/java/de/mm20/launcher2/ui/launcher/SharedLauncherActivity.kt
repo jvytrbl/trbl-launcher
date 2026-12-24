@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher
 
+import de.mm20.launcher2.ui.launcher.homepages.HeldAppIcon
 import de.mm20.launcher2.ui.launcher.welcome.WelcomeGuide
 import android.app.WallpaperManager
 import android.content.Intent
@@ -465,6 +466,7 @@ abstract class SharedLauncherActivity(
                                 }
                             }
                             LauncherBottomSheets()
+                            HeldAppIcon()
                             if (mode == LauncherActivityMode.Launcher) WelcomeGuide()
                         }
                         }

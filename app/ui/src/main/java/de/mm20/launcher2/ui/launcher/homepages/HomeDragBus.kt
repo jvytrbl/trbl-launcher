@@ -1,5 +1,9 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.icons.LauncherIcon
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,24 +30,36 @@ object HomeDragBus {
     var isActive = false
         private set
 
-    fun start(key: String, position: Offset) {
+    /** The icon in the app list, which stays under the finger until it is let go */
+    var icon by mutableStateOf<LauncherIcon?>(null)
+        private set
+    var position by mutableStateOf(Offset.Zero)
+        private set
+
+    fun start(key: String, icon: LauncherIcon?, position: Offset) {
         isActive = true
+        this.icon = icon
+        this.position = position
         _events.tryEmit(Event.Start(key, position))
     }
 
     fun move(position: Offset, time: Long) {
-        if (isActive) _events.tryEmit(Event.Move(position, time))
+        if (!isActive) return
+        this.position = position
+        _events.tryEmit(Event.Move(position, time))
     }
 
     fun drop() {
         if (!isActive) return
         isActive = false
+        icon = null
         _events.tryEmit(Event.Drop)
     }
 
     fun cancel() {
         if (!isActive) return
         isActive = false
+        icon = null
         _events.tryEmit(Event.Cancel)
     }
 }

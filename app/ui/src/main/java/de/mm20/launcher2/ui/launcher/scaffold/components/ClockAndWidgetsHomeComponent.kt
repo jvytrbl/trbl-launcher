@@ -130,13 +130,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             },
             // The lyrics page has no search bar: it slides away with the swipe
             onLyricsShown = { state.homeSearchBarPush = it },
-            onDragFromAppList = {
-                scope.launch {
-                    state.navigateBack()
-                    // Closing the app list shows the search bar again, which would cover Remove
-                    state.lock(hideSearchBar = true)
-                }
-            },
+            onDragFromAppList = { state.navigateBack(fast = true) },
         ) { cutOff ->
         Column(
             modifier = Modifier

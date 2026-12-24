@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.SideEffect
 import kotlin.math.sin
 import kotlin.math.PI
 import androidx.compose.animation.core.LinearEasing
@@ -255,7 +257,7 @@ internal fun HomePages(
     onEditModeChange: (Boolean) -> Unit,
     onPageChange: (Int) -> Unit,
     onLyricsShown: (Float) -> Unit,
-    onDragFromAppList: () -> Unit,
+    onDragFromAppList: suspend () -> Unit,
     homePage: @Composable (cutOff: Dp) -> Unit,
 ) {
     val viewModel: HomePagesVM = viewModel()
@@ -312,6 +314,8 @@ internal fun HomePages(
             }
         }.collect { PerformanceMonitor.homeScene = it }
     }
+
+    val isRearranging = remember { { editMode } }
 
     fun setEditMode(on: Boolean) {
         if (editMode == on) return
@@ -483,12 +487,24 @@ internal fun HomePages(
         HomeDragBus.events.collect { event ->
             when (event) {
                 is HomeDragBus.Event.Start -> {
-                    if (currentApps[event.key] == null) return@collect
-                    currentOnDragFromAppList()
-                    // At once: the app list still covers it
-                    if (current() <= 0) scope.launch { pager.scrollToPage(currentLead + 1) }
+                    if (currentApps[event.key] == null) {
+                        HomeDragBus.cancel()
+                        return@collect
+                    }
                     val position = geometry.fromWindow(event.position) ?: return@collect
-                    startDrag(HomeItem.App(event.key), DragSource.AppList(event.key), position)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    openFolder = null
+                    drag.item = HomeItem.App(event.key)
+                    drag.source = DragSource.AppList(event.key)
+                    drag.position = position
+                    scope.launch {
+                        // At once: the app list still covers it
+                        if (current() <= 0) pager.scrollToPage(currentLead + 1)
+                        currentOnDragFromAppList()
+                        // One after the other, as everything in the same moment is felt as a stop.
+                        // This also hides the search bar, which would cover Remove.
+                        if (drag.source is DragSource.AppList) setEditMode(true)
+                    }
                 }
 
                 is HomeDragBus.Event.Move ->
@@ -641,8 +657,8 @@ internal fun HomePages(
                     pageEditMode = editMode
                 }
                 CompositionLocalProvider(
-                    LocalWobble provides (seen && !pickWidget),
-                    LocalWobbleTime provides wobbleTime(seen && editMode),
+                    LocalWobble provides rememberWobble(seen && pageEditMode && !pickWidget),
+                    LocalIsRearranging provides isRearranging,
                 ) {
                     AppPage(
                         page = page - 1,
@@ -703,7 +719,10 @@ internal fun HomePages(
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.graphicsLayer { alpha = dockShown(current(), pager.currentPageOffsetFraction) }) {
-                CompositionLocalProvider(LocalWobble provides !pickWidget, LocalWobbleTime provides wobbleTime(editMode)) {
+                CompositionLocalProvider(
+                    LocalWobble provides rememberWobble(editMode && !pickWidget),
+                    LocalIsRearranging provides isRearranging,
+                ) {
                     Dock(layout, apps, editMode, drag, geometry, onOpenFolder = { openFolder = it })
                 }
             }
@@ -815,7 +834,8 @@ internal fun HomePages(
             },
         )
 
-        val dragged = drag.item
+        // One from the app list is drawn above everything, see HeldAppIcon
+        val dragged = drag.item.takeIf { drag.source !is DragSource.AppList }
         if (dragged != null) {
             val iconSize = homeIconSize()
             val half = with(density) { (iconSize / 2).toPx() }
@@ -1151,9 +1171,9 @@ private fun Cell(
             val scale by animateFloatAsState(if (joining) 0.88f else 1f, label = "join")
             Box(Modifier.scale(scale)) {
                 when (item) {
-                    is HomeItem.App -> apps[item.key]?.let { AppCell(it, iconSize, editMode, showLabel) }
+                    is HomeItem.App -> apps[item.key]?.let { AppCell(it, iconSize, showLabel) }
                     is HomeItem.Folder -> FolderCell(
-                        item, apps, iconSize, editMode, showLabel,
+                        item, apps, iconSize, showLabel,
                         onIconPlaced = { c -> geometry.place(c)?.let { geometry.folderIcons[slot] = it } },
                         isMoving = geometry.movingFolder == slot,
                     ) { onOpenFolder(slot) }
@@ -1163,20 +1183,28 @@ private fun Cell(
     }
 }
 
-/** Whether icons wobble while rearranging: not on pages that are not shown, or behind a sheet */
-private val LocalWobble = compositionLocalOf { true }
+/**
+ * Moves the icons of a page while rearranging. [time] runs from 0 to 1 for all of them together, and
+ * is null while they stand still. It is only read while drawing, so that starting and stopping does
+ * not build a page of icons again.
+ */
+@Stable
+private class WobbleClock {
+    var time by mutableStateOf<State<Float>?>(null)
+}
 
-/** Runs from 0 to 1 all the time while rearranging, for all icons together */
-private val LocalWobbleTime = staticCompositionLocalOf<State<Float>?> { null }
+private val LocalWobble = staticCompositionLocalOf { WobbleClock() }
 
 @Composable
-private fun wobbleTime(on: Boolean): State<Float>? {
-    if (!on) return null
-    return rememberInfiniteTransition(label = "wobble").animateFloat(
+private fun rememberWobble(on: Boolean): WobbleClock {
+    val clock = remember { WobbleClock() }
+    val time = if (!on) null else rememberInfiniteTransition(label = "wobble").animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(WobbleMillis, easing = LinearEasing)),
         label = "time",
     )
+    SideEffect { clock.time = time }
+    return clock
 }
 
 private const val WobbleMillis = 6000
@@ -1190,20 +1218,22 @@ internal fun wobbleAngle(time: Float, seed: Int): Float {
 
 /** A slight wobble while rearranging, so it is clear that apps can be moved */
 @Composable
-private fun Modifier.wobble(on: Boolean, seed: Int): Modifier {
-    val time = LocalWobbleTime.current
-    if (!on || time == null || !LocalWobble.current) return this
-    return graphicsLayer { rotationZ = wobbleAngle(time.value, seed) }
+private fun Modifier.wobble(seed: Int): Modifier {
+    val clock = LocalWobble.current
+    return graphicsLayer { rotationZ = clock.time?.let { wobbleAngle(it.value, seed) } ?: 0f }
 }
+
+/** Asked when an app is tapped, so that the icons need not change with it */
+private val LocalIsRearranging = staticCompositionLocalOf<() -> Boolean> { { false } }
 
 @Composable
 private fun AppCell(
     app: Application,
     iconSize: Dp,
-    editMode: Boolean,
     showLabel: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val isRearranging = LocalIsRearranging.current
     val viewModel: HomePagesVM = viewModel()
     val icon by rememberIcon(app, iconSize)
     val badge by rememberBadge(app)
@@ -1212,12 +1242,11 @@ private fun AppCell(
     val label = app.labelOverride ?: app.label
     Column(
         modifier = modifier
-            .wobble(editMode, app.key.hashCode())
+            .wobble(app.key.hashCode())
             .clickable(
-                enabled = !editMode,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { viewModel.launch(app, context, bounds) }
+            ) { if (!isRearranging()) viewModel.launch(app, context, bounds) }
             .semantics { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1258,7 +1287,6 @@ private fun FolderCell(
     folder: HomeItem.Folder,
     apps: Map<String, Application>,
     iconSize: Dp,
-    editMode: Boolean,
     showLabel: Boolean,
     onIconPlaced: (LayoutCoordinates) -> Unit,
     isMoving: Boolean,
@@ -1266,7 +1294,7 @@ private fun FolderCell(
 ) {
     Column(
         modifier = Modifier
-            .wobble(editMode, folder.name.hashCode())
+            .wobble(folder.name.hashCode())
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1370,7 +1398,7 @@ private fun FolderPanel(
                         .graphicsLayer { alpha = if (key == draggedKey) 0f else 1f },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (app != null) AppCell(app, iconSize, editMode = false, showLabel = true)
+                    if (app != null) AppCell(app, iconSize, showLabel = true)
                 }
             }
         }

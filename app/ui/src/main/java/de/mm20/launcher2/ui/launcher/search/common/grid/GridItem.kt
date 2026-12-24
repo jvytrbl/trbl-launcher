@@ -157,7 +157,7 @@ fun GridItem(
                             if (!dragging && moved > dragThreshold) {
                                 dragging = true
                                 showPopup = false
-                                HomeDragBus.start(item.key, position)
+                                HomeDragBus.start(item.key, viewModel.icon.value, position)
                             }
                         },
                     )
