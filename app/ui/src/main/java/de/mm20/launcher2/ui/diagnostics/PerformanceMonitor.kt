@@ -114,6 +114,46 @@ object PerformanceMonitor {
         }
     }
 
+    /** One of the slowest frames, and what its time went to */
+    internal class SlowFrame(val scene: String, val at: Long, val total: Long, val parts: List<Pair<String, Long>>) {
+        /** The two parts that took longest, such as "building 180 ms, drawing 20 ms" */
+        fun reason() = parts.sortedByDescending { it.second }.take(2).filter { it.second >= 1_000_000 }
+            .joinToString { (name, nanos) -> "$name ${nanos / 1_000_000} ms" }
+    }
+
+    private val slowest = mutableListOf<SlowFrame>()
+
+    /** Keeps the slowest frames only */
+    internal fun addSlowFrame(frame: SlowFrame) {
+        slowest += frame
+        if (slowest.size > 15) slowest.remove(slowest.minBy { it.total })
+    }
+
+    private val frameParts = listOf(
+        "waiting for other work" to FrameMetrics.UNKNOWN_DELAY_DURATION,
+        "touch" to FrameMetrics.INPUT_HANDLING_DURATION,
+        "building" to FrameMetrics.ANIMATION_DURATION,
+        "arranging" to FrameMetrics.LAYOUT_MEASURE_DURATION,
+        "drawing" to FrameMetrics.DRAW_DURATION,
+        "sending pictures" to FrameMetrics.SYNC_DURATION,
+        "graphics commands" to FrameMetrics.COMMAND_ISSUE_DURATION,
+        "handing over" to FrameMetrics.SWAP_BUFFERS_DURATION,
+    )
+
+    /**
+     * How much of the launcher's code Android has translated ahead of time. The rest is translated
+     * while it is used for the first time, which is felt as short stops.
+     */
+    private fun preparedCode(context: Context): String = try {
+        val app = File(context.applicationInfo.sourceDir)
+        val size = File(app.parentFile, "oat").walk().filter { it.name == "base.odex" }.sumOf { it.length() }
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        val hours = (System.currentTimeMillis() - installed) / 3_600_000
+        (if (size > 1_000_000) "yes, ${size / 1048576} MB" else "no (${size / 1024} KB)") + ", installed $hours h ago"
+    } catch (_: Exception) {
+        "unknown"
+    }
+
     private class MinuteStats(val minute: Long) {
         var frames = 0
 
@@ -183,6 +223,12 @@ object PerformanceMonitor {
                 untouchedByScene[name] = (untouchedByScene[name] ?: 0) + 1
             }
             if (nanos > budget * 3 / 2) minute(now).slow++
+            if (nanos > 30_000_000L) {
+                val parts = frameParts.map { (part, id) -> part to metrics.getMetric(id) }
+                // Only from Android 12 on
+                val graphics = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else 0L
+                addSlowFrame(SlowFrame(name, (now - startedAt) / 1000, nanos, parts + ("graphics chip" to graphics)))
+            }
         }
     }
 
@@ -239,6 +285,7 @@ object PerformanceMonitor {
             startedAt = SystemClock.elapsedRealtime()
             startCpu = Process.getElapsedCpuTime()
             scenes.clear()
+            slowest.clear()
             untouchedByScene.clear()
             minutes.clear()
             currentMinute = null
@@ -353,6 +400,7 @@ object PerformanceMonitor {
             val minutesRunning = (now - startedAt) / 60_000
             val cpu = Process.getElapsedCpuTime() - startCpu
             appendLine("## Launcher")
+        appendLine("- Code prepared ahead: ${preparedCode(context)}")
         appendLine("- Memory now: ${memoryBreakdown()}")
         appendLine("- Memory while in other apps: ${memoryAway ?: "not measured yet"}")
         appendLine("- Accessibility services: ${accessibility(context)}")
@@ -377,6 +425,14 @@ object PerformanceMonitor {
                     "| $name | ${s.frames} | ${String.format(Locale.US, "%.1f%%", slowPct)} | ${s.frozen} | " +
                         "${ms(s.percentile(0.5))} | ${ms(s.percentile(0.9))} | ${ms(s.percentile(0.99))} | ${ms(s.worst)} |"
                 )
+            }
+            appendLine()
+            appendLine("## Slowest frames")
+            if (slowest.isEmpty()) appendLine("- None over 30 ms")
+            else {
+                appendLine("| At | Screen | Took | Mostly |")
+                appendLine("|---|---|---|---|")
+                for (f in slowest.sortedBy { it.at }) appendLine("| ${f.at} s | ${f.scene} | ${ms(f.total)} | ${f.reason()} |")
             }
             appendLine()
             appendLine("## Search")
