@@ -1,5 +1,8 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.ui.glass.GlassStyle
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.foundation.layout.requiredSize
 import de.mm20.launcher2.ui.diagnostics.DrawParts
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
@@ -89,6 +92,8 @@ internal fun HomeIcon(
         return
     }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
+      // A little larger, for the shadow
+      Box(Modifier.requiredSize(size + 14.dp).asPicture(), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .size(size)
@@ -109,7 +114,17 @@ internal fun HomeIcon(
             size = size, icon = icon, badge = badge, shape = CircleShape,
             themeColors = SmokeSymbol, badgeColors = SmokeBadge,
         )
+      }
     }
+}
+
+/**
+ * On slow phones, draws the element once and then moves it as a picture. For small things made of
+ * several layers: a picture of a whole page takes such a phone longer than what is on it.
+ */
+internal fun Modifier.asPicture() = graphicsLayer {
+    compositingStrategy = if (GlassStyle.isLight && !DrawParts.noPictures) CompositingStrategy.Offscreen
+    else CompositingStrategy.Auto
 }
 
 /**

@@ -689,12 +689,7 @@ internal fun HomePages(
                     LocalWobble provides rememberWobble(seen && pageEditMode && !pickWidget),
                     LocalIsRearranging provides isRearranging,
                 ) {
-                    // Slow phones draw a page once and move it as a picture, not each icon, ring and
-                    // name for every frame of a swipe. While icons wobble that would be of no use.
-                    Box(Modifier.graphicsLayer {
-                        compositingStrategy = if (GlassStyle.isLight && seen && !editMode && !drag.isActive && !DrawParts.noPictures)
-                            CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                    }.drawWithContent { if (!DrawParts.noPages) drawContent() }) {
+                    Box(Modifier.drawWithContent { if (!DrawParts.noPages) drawContent() }) {
                     AppPage(
                         page = page - 1,
                         layout = layout,
@@ -1367,6 +1362,7 @@ private fun FolderIcon(folder: HomeItem.Folder, apps: Map<String, Application>, 
     val smoke by HomeIconStyle.smoke.collectAsStateWithLifecycle()
     Box(
         Modifier
+            .asPicture()
             .size(iconSize)
             .background(if (smoke) Color(0xD6060609) else Color.White.copy(alpha = 0.18f), shape)
             .border(1.dp, Color.White.copy(alpha = if (smoke) 0.24f else 0.42f), shape)
@@ -1529,6 +1525,7 @@ private fun Label(text: String) {
     Text(
         text = text,
         modifier = Modifier
+            .asPicture()
             .width(84.dp)
             .padding(top = 5.dp),
         style = MaterialTheme.typography.bodySmall.copy(

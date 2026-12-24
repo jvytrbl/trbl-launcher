@@ -1,7 +1,12 @@
 package de.mm20.launcher2.ui.glass
 
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import de.mm20.launcher2.ui.diagnostics.DrawParts
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerStrategy
 import androidx.compose.ui.graphics.ColorFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -103,7 +108,10 @@ private class GlassNode(
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         if (!coordinates.isAttached || coordinates.size.width == 0) return
-        val root = coordinates.findRootCoordinates()
+        val screen = coordinates.findRootCoordinates()
+        // In light glass, the wallpaper behind a card moves along with its page, so that the card
+        // stays the same picture during a swipe
+        val root = if (GlassStyle.isLight) pageOf(coordinates, screen) else screen
         val width = coordinates.size.width.toFloat()
         val newOrigin = root.localPositionOf(coordinates, Offset.Zero)
         val newScale = (root.localPositionOf(coordinates, Offset(width, 0f)).x - newOrigin.x) / width
@@ -114,6 +122,49 @@ private class GlassNode(
             rootSize = newRootSize
             invalidateDraw()
         }
+    }
+
+    private fun pageOf(coordinates: LayoutCoordinates, screen: LayoutCoordinates): LayoutCoordinates {
+        var at = coordinates.parentLayoutCoordinates
+        while (at != null) {
+            if (at.size == screen.size) return at
+            at = at.parentLayoutCoordinates
+        }
+        return screen
+    }
+
+    /** What a kept picture of light glass depends on */
+    private data class Look(
+        val size: Size, val origin: Offset, val scale: Float, val rootSize: Size, val tint: Color,
+        val shade: Float, val dim: Boolean, val corner: Float, val wallpaper: GlassWallpaper,
+    )
+
+    private var picture: GraphicsLayer? = null
+    private var look: Look? = null
+
+    override fun onDetach() {
+        picture?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        picture = null
+        look = null
+    }
+
+    /** Light glass, drawn once and then moved as a picture. Large sheets are drawn directly. */
+    private fun ContentDrawScope.drawLightGlass(glassTint: Color, cornerRadius: Float) {
+        if (size.width * size.height > rootSize.width * rootSize.height * 0.5f || size.minDimension < 1f) {
+            return drawFlatGlass(glassTint, cornerRadius)
+        }
+        val layer = picture ?: requireGraphicsContext().createGraphicsLayer().also {
+            it.compositingStrategy = LayerStrategy.Offscreen
+            picture = it
+        }
+        val now = Look(
+            size, origin, scale, rootSize, glassTint, GlassStyle.smoked(FlatShadeAlpha), dim, cornerRadius, wallpaper
+        )
+        if (now != look) {
+            look = now
+            layer.record { drawFlatGlass(glassTint, cornerRadius) }
+        }
+        drawLayer(layer)
     }
 
     override fun ContentDrawScope.draw() {
@@ -140,6 +191,8 @@ private class GlassNode(
                 drawIntoCanvas {
                     it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, lens.paint)
                 }
+            } else if (GlassStyle.isLight && alpha == 1f && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                drawLightGlass(glassTint, cornerRadius)
             } else {
                 drawFlatGlass(glassTint, cornerRadius)
             }
@@ -159,7 +212,7 @@ private class GlassNode(
     }
 
     /** Blur, tint and edge light without the lens effect, for slow phones and before Android 13 */
-    private fun ContentDrawScope.drawFlatGlass(glassTint: Color, cornerRadius: Float) {
+    private fun DrawScope.drawFlatGlass(glassTint: Color, cornerRadius: Float) {
         val image = wallpaper.blurred.asImageBitmap()
         val cover = CoverTransform(image.width, image.height, rootSize)
         val smoke = flatSmoke(
