@@ -655,6 +655,15 @@ internal fun HomePages(
             key = { it - lead },
         ) { physical ->
             val page = physical - lead
+            // Android goes through every part of what is drawn in each frame, on or off the screen. So
+            // only the pages that can be seen are drawn, and the ones beside them, to be ready.
+            val isNear by remember(physical) {
+                derivedStateOf {
+                    abs(pager.settledPage - physical) <= 1 ||
+                            abs(pager.currentPage + pager.currentPageOffsetFraction - physical) < 1f
+                }
+            }
+            Box(Modifier.fillMaxSize().drawWithContent { if (isNear) drawContent() }) {
             if (page < 0) {
                 val active by remember(physical) {
                     derivedStateOf { abs(pager.currentPage + pager.currentPageOffsetFraction - physical) < 1f }
@@ -704,6 +713,7 @@ internal fun HomePages(
                     )
                     }
                 }
+            }
             }
         }
 
@@ -1260,7 +1270,7 @@ private fun Cell(
         }
         if (item != null) {
             val scale by animateFloatAsState(if (joining) 0.88f else 1f, label = "join")
-            Box(Modifier.scale(scale)) {
+            Box(if (scale == 1f) Modifier else Modifier.scale(scale)) {
                 when (item) {
                     is HomeItem.App -> apps[item.key]?.let { AppCell(it, iconSize, showLabel) }
                     is HomeItem.Folder -> FolderCell(

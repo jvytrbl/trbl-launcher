@@ -1,5 +1,12 @@
 package de.mm20.launcher2.ui.glass
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import android.util.Log
+import android.graphics.Bitmap
 import de.mm20.launcher2.ui.diagnostics.DrawParts
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -46,12 +53,47 @@ fun GlassWallpaperLayer(
             blurForScreen(readable(wallpaper.image), sigma).asImageBitmap()
         }
     }
-    Canvas(modifier) {
+    // Slow phones get one that fits the screen, dot for dot: making a larger one smaller in each
+    // frame takes the graphics chip long
+    var screen by remember { mutableStateOf(IntSize.Zero) }
+    val isLight = GlassStyle.isLight
+    val fitting by produceState<ImageBitmap?>(null, wallpaper, screen, isLight, isBehind) {
+        value = if (!isLight || isBehind || screen.width == 0 || screen.height == 0) null else withContext(Dispatchers.Default) {
+            fit(readable(wallpaper.image), screen).asImageBitmap()
+        }
+    }
+    LaunchedEffect(isBehind) { Log.i("GlassWallpaper", "The phone's wallpaper is the same picture: $isBehind") }
+    Canvas(modifier.onSizeChanged { screen = it }) {
         val blur = blurred
+        val fitted = fitting
         val progress = if (blur == null) 0f else blurProgress().coerceIn(0f, 1f)
-        if (progress < 1f && !(isBehind && GlassStyle.isLight && !DrawParts.ownWallpaper)) drawCover(image, 1f)
+        if (progress < 1f && !(isBehind && GlassStyle.isLight && !DrawParts.ownWallpaper)) {
+            if (fitted != null && fitted.width == size.width.toInt() && fitted.height == size.height.toInt()) {
+                drawImage(fitted, filterQuality = FilterQuality.None)
+            } else drawCover(image, 1f)
+        }
         if (blur != null && progress > 0f) drawCover(blur, progress)
         if (dim) drawRect(Color.Black.copy(alpha = WallpaperDimAlpha))
+    }
+}
+
+/** [image] as it covers a screen of [size], without anything see-through */
+private fun fit(image: Bitmap, size: IntSize): Bitmap {
+    val cover = CoverTransform(image.width, image.height, Size(size.width.toFloat(), size.height.toFloat()))
+    val fitted = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+    android.graphics.Canvas(fitted).drawBitmap(
+        image,
+        android.graphics.Matrix().apply {
+            setScale(cover.scale, cover.scale)
+            postTranslate(cover.offset.x, cover.offset.y)
+        },
+        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+    )
+    fitted.setHasAlpha(false)
+    return try {
+        fitted.copy(Bitmap.Config.HARDWARE, false) ?: fitted
+    } catch (_: IllegalStateException) {
+        fitted
     }
 }
 

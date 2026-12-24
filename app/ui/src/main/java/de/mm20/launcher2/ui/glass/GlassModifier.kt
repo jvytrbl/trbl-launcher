@@ -1,5 +1,8 @@
 package de.mm20.launcher2.ui.glass
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -116,6 +119,17 @@ private class GlassNode(
         val newOrigin = root.localPositionOf(coordinates, Offset.Zero)
         val newScale = (root.localPositionOf(coordinates, Offset(width, 0f)).x - newOrigin.x) / width
         val newRootSize = root.size.toSize()
+        if (newOrigin != origin && newScale == scale && newRootSize == rootSize && look != null) {
+            // A kept picture moves along, and shows what is behind it again when it has come to rest
+            resting?.cancel()
+            resting = coroutineScope.launch {
+                delay(120)
+                origin = newOrigin
+                invalidateDraw()
+            }
+            return
+        }
+        resting?.cancel()
         if (newOrigin != origin || newScale != scale || newRootSize != rootSize) {
             origin = newOrigin
             scale = newScale
@@ -141,6 +155,7 @@ private class GlassNode(
 
     private var picture: GraphicsLayer? = null
     private var look: Look? = null
+    private var resting: Job? = null
 
     override fun onDetach() {
         picture?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
