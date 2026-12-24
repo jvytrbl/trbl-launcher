@@ -520,7 +520,7 @@ internal fun HomePages(
                         return@collect
                     }
                     val position = geometry.fromWindow(event.position) ?: return@collect
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    // It has vibrated already, when the app was held
                     openFolder = null
                     drag.item = HomeItem.App(event.key)
                     drag.source = DragSource.AppList(event.key)
