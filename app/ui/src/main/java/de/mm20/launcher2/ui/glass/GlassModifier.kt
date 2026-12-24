@@ -1,5 +1,16 @@
 package de.mm20.launcher2.ui.glass
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import de.mm20.launcher2.ui.diagnostics.DrawParts
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerStrategy
+import androidx.compose.ui.graphics.ColorFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Paint
@@ -100,11 +111,25 @@ private class GlassNode(
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         if (!coordinates.isAttached || coordinates.size.width == 0) return
-        val root = coordinates.findRootCoordinates()
+        val screen = coordinates.findRootCoordinates()
+        // In light glass, the wallpaper behind a card moves along with its page, so that the card
+        // stays the same picture during a swipe
+        val root = if (GlassStyle.isLight) pageOf(coordinates, screen) else screen
         val width = coordinates.size.width.toFloat()
         val newOrigin = root.localPositionOf(coordinates, Offset.Zero)
         val newScale = (root.localPositionOf(coordinates, Offset(width, 0f)).x - newOrigin.x) / width
         val newRootSize = root.size.toSize()
+        if (newOrigin != origin && newScale == scale && newRootSize == rootSize && look != null) {
+            // A kept picture moves along, and shows what is behind it again when it has come to rest
+            resting?.cancel()
+            resting = coroutineScope.launch {
+                delay(120)
+                origin = newOrigin
+                invalidateDraw()
+            }
+            return
+        }
+        resting?.cancel()
         if (newOrigin != origin || newScale != scale || newRootSize != rootSize) {
             origin = newOrigin
             scale = newScale
@@ -113,12 +138,56 @@ private class GlassNode(
         }
     }
 
+    private fun pageOf(coordinates: LayoutCoordinates, screen: LayoutCoordinates): LayoutCoordinates {
+        var at = coordinates.parentLayoutCoordinates
+        while (at != null) {
+            if (at.size == screen.size) return at
+            at = at.parentLayoutCoordinates
+        }
+        return screen
+    }
+
+    /** What a kept picture of light glass depends on */
+    private data class Look(
+        val size: Size, val origin: Offset, val scale: Float, val rootSize: Size, val tint: Color,
+        val shade: Float, val dim: Boolean, val corner: Float, val wallpaper: GlassWallpaper,
+    )
+
+    private var picture: GraphicsLayer? = null
+    private var look: Look? = null
+    private var resting: Job? = null
+
+    override fun onDetach() {
+        picture?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        picture = null
+        look = null
+    }
+
+    /** Light glass, drawn once and then moved as a picture. Large sheets are drawn directly. */
+    private fun ContentDrawScope.drawLightGlass(glassTint: Color, cornerRadius: Float) {
+        if (size.width * size.height > rootSize.width * rootSize.height * 0.5f || size.minDimension < 1f) {
+            return drawFlatGlass(glassTint, cornerRadius)
+        }
+        val layer = picture ?: requireGraphicsContext().createGraphicsLayer().also {
+            it.compositingStrategy = LayerStrategy.Offscreen
+            picture = it
+        }
+        val now = Look(
+            size, origin, scale, rootSize, glassTint, GlassStyle.smoked(FlatShadeAlpha), dim, cornerRadius, wallpaper
+        )
+        if (now != look) {
+            look = now
+            layer.record { drawFlatGlass(glassTint, cornerRadius) }
+        }
+        drawLayer(layer)
+    }
+
     override fun ContentDrawScope.draw() {
-        if (!rootSize.isEmpty() && scale > 0f && alpha > 0f) {
+        if (!rootSize.isEmpty() && scale > 0f && alpha > 0f && !DrawParts.noGlass) {
             val cornerRadius = (shape as? CornerBasedShape)?.topStart?.toPx(size, this) ?: 0f
             val glassTint = GlassStyle.tinted(tint.copy(alpha = TintAlpha))
             // Software canvases throw when they are asked to draw a runtime shader
-            val lens = if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) lens() else null
+            val lens = if (!GlassStyle.isLight && drawContext.canvas.nativeCanvas.isHardwareAccelerated) lens() else null
             if (lens != null && isAtLeastApiLevel(33)) {
                 lens.update(
                     size = size,
@@ -137,6 +206,8 @@ private class GlassNode(
                 drawIntoCanvas {
                     it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, lens.paint)
                 }
+            } else if (GlassStyle.isLight && alpha == 1f && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                drawLightGlass(glassTint, cornerRadius)
             } else {
                 drawFlatGlass(glassTint, cornerRadius)
             }
@@ -155,21 +226,24 @@ private class GlassNode(
         }
     }
 
-    /** Blur, tint and edge light without the lens effect, which needs Android 13 */
-    private fun ContentDrawScope.drawFlatGlass(glassTint: Color, cornerRadius: Float) {
+    /** Blur, tint and edge light without the lens effect, for slow phones and before Android 13 */
+    private fun DrawScope.drawFlatGlass(glassTint: Color, cornerRadius: Float) {
         val image = wallpaper.blurred.asImageBitmap()
         val cover = CoverTransform(image.width, image.height, rootSize)
+        val smoke = flatSmoke(
+            tint = glassTint,
+            shade = GlassStyle.smoked(FlatShadeAlpha),
+            dark = tint.luminance() < 0.5f,
+            dim = if (dim) WallpaperDimAlpha else 0f,
+        )
         withTransform({
             scale(1f / scale, 1f / scale, Offset.Zero)
             translate(cover.offset.x - origin.x, cover.offset.y - origin.y)
             scale(cover.scale, cover.scale, Offset.Zero)
         }) {
-            drawImage(image, Offset.Zero, alpha = alpha)
+            // All colours in one go: layers over each other are what slow graphics chips are bad at
+            drawImage(image, Offset.Zero, alpha = alpha, colorFilter = ColorFilter.colorMatrix(smoke))
         }
-        if (dim) drawRect(Color.Black.copy(alpha = WallpaperDimAlpha), alpha = alpha)
-        val shade = if (tint.luminance() < 0.5f) Color.Black else Color.White
-        drawRect(shade.copy(alpha = GlassStyle.smoked(FlatShadeAlpha)), alpha = alpha)
-        drawRect(glassTint, alpha = alpha)
         drawRoundRect(
             brush = Brush.linearGradient(
                 0f to Color.White.copy(alpha = EdgeLightAlpha),
@@ -287,3 +361,17 @@ half4 main(float2 position) {
     return half4(half3(color * alpha), alpha);
 }
 """
+
+/** The colours of the smoke as one calculation: livelier, darker by [dim] and [shade], then [tint] over it */
+internal fun flatSmoke(tint: Color, shade: Float, dark: Boolean, dim: Float): ColorMatrix {
+    val keep = (1f - dim) * (1f - shade) * (1f - tint.alpha)
+    val shadeColor = if (dark) 0f else 1f
+    val lively = ColorMatrix().apply { setToSaturation(1.3f) }
+    fun added(channel: Float) = (shadeColor * shade * (1f - tint.alpha) + channel * tint.alpha) * 255f
+    val add = floatArrayOf(added(tint.red), added(tint.green), added(tint.blue))
+    for (row in 0..2) {
+        for (column in 0..2) lively[row, column] *= keep
+        lively[row, 4] = add[row]
+    }
+    return lively
+}

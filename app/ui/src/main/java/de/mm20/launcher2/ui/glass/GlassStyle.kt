@@ -1,5 +1,8 @@
 package de.mm20.launcher2.ui.glass
 
+import androidx.compose.runtime.mutableStateOf
+import android.os.PowerManager
+import android.os.Build
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +34,54 @@ object GlassStyle {
     var hue by mutableIntStateOf(DefaultHue)
         private set
 
+    /**
+     * Without the bending at the edges and the moving colours behind the lyrics, for phones whose
+     * graphics chip is too slow for them. Turned on by itself on those, until the user decides.
+     */
+    var isLight by mutableStateOf(false)
+        private set
+
+    /** Whether [isLight] was turned on by itself */
+    var isLightAutomatic by mutableStateOf(false)
+        private set
+    private var userDecided = false
+    private var context: Context? = null
+    private var speed = GlassSpeed()
+
+    /** How long the graphics chip typically takes for a frame, in ms, or null if not known yet */
+    val graphicsMillis get() = speed.medianNanos.takeIf { it > 0 }?.let { it / 1e6f }
+
+    fun setLight(context: Context, light: Boolean) {
+        load(context)
+        isLight = light
+        isLightAutomatic = false
+        userDecided = true
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean("light", light)
+            putBoolean("light_automatic", false)
+            putBoolean("light_decided", true)
+        }
+    }
+
+    /** Called for each frame, on a thread of its own, with the time the graphics chip took for it */
+    @Synchronized
+    fun onFrame(graphicsNanos: Long) {
+        val context = context ?: return
+        // Older Android versions have the simple glass anyway
+        if (Build.VERSION.SDK_INT < 33 || !speed.add(graphicsNanos) || userDecided || isLight) return
+        val power = context.getSystemService(PowerManager::class.java)
+        if (power != null && (power.isPowerSaveMode || power.currentThermalStatus > PowerManager.THERMAL_STATUS_NONE)) {
+            speed.startOver()
+            return
+        }
+        isLight = true
+        isLightAutomatic = true
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean("light", true)
+            putBoolean("light_automatic", true)
+        }
+    }
+
     val isDefault get() = smoke == DefaultSmoke && blur == DefaultBlur && tint == DefaultTint
 
     private var loaded = false
@@ -39,11 +90,15 @@ object GlassStyle {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
+        this.context = context.applicationContext
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         smoke = saved.getInt("smoke", DefaultSmoke).coerceIn(0, 100)
         blur = saved.getInt("blur", DefaultBlur).coerceIn(2, 30)
         tint = saved.getInt("tint", DefaultTint).coerceIn(0, 60)
         hue = saved.getInt("hue", DefaultHue).coerceIn(0, 360)
+        isLight = saved.getBoolean("light", false)
+        isLightAutomatic = saved.getBoolean("light_automatic", false)
+        userDecided = saved.getBoolean("light_decided", false)
     }
 
     fun set(context: Context, smoke: Int = this.smoke, blur: Int = this.blur, tint: Int = this.tint, hue: Int = this.hue) {

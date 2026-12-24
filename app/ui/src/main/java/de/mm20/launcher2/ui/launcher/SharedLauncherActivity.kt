@@ -1,5 +1,11 @@
 package de.mm20.launcher2.ui.launcher
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.repeatOnLifecycle
+import de.mm20.launcher2.ui.launcher.homepages.HeldAppIcon
+import de.mm20.launcher2.ui.launcher.welcome.WelcomeGuide
 import android.app.WallpaperManager
 import android.content.Intent
 import android.view.MotionEvent
@@ -43,7 +49,6 @@ import de.mm20.launcher2.preferences.GestureAction
 import de.mm20.launcher2.preferences.SearchBarColors
 import de.mm20.launcher2.preferences.SearchBarStyle
 import de.mm20.launcher2.preferences.SystemBarColors
-import de.mm20.launcher2.preferences.WidgetScreenTarget
 import de.mm20.launcher2.search.SavableSearchable
 import de.mm20.launcher2.ui.base.BaseActivity
 import de.mm20.launcher2.ui.base.ProvideCompositionLocals
@@ -61,16 +66,12 @@ import de.mm20.launcher2.ui.launcher.scaffold.ScaffoldConfiguration
 import de.mm20.launcher2.ui.launcher.scaffold.ScaffoldGesture
 import de.mm20.launcher2.ui.launcher.scaffold.SearchBarPosition
 import de.mm20.launcher2.ui.launcher.scaffold.components.ClockAndWidgetsHomeComponent
-import de.mm20.launcher2.ui.launcher.scaffold.components.ClockHomeComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.DismissComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.FeedComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.LaunchComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.LauncherSettingsComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.NotificationsComponent
-import de.mm20.launcher2.ui.launcher.scaffold.components.PowerMenuComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.QuickSettingsComponent
-import de.mm20.launcher2.ui.launcher.scaffold.components.RecentsComponent
-import de.mm20.launcher2.ui.launcher.scaffold.components.ScreenOffComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SearchComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SecretComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.WidgetsComponent
@@ -173,7 +174,6 @@ abstract class SharedLauncherActivity(
                         val searchBarStyle by viewModel.searchBarStyle.collectAsStateWithLifecycle()
                         val searchBarColor by viewModel.searchBarColor.collectAsStateWithLifecycle()
                         val searchBarAutofocus by viewModel.autoFocusSearch.collectAsStateWithLifecycle(false)
-                        val widgetsOnHomeScreen by viewModel.widgetsOnHomeScreen.collectAsStateWithLifecycle()
                         val wallpaperBlur by viewModel.wallpaperBlur.collectAsStateWithLifecycle()
                         val wallpaperBlurRadius by viewModel.wallpaperBlurRadius.collectAsStateWithLifecycle()
 
@@ -181,7 +181,7 @@ abstract class SharedLauncherActivity(
 
                         val backgroundColor = MaterialTheme.colorScheme.surfaceContainer
 
-                        if (gestures == null || widgetsOnHomeScreen == null) return@ProvideCompositionLocals
+                        if (gestures == null) return@ProvideCompositionLocals
 
                         LaunchedEffect(fixedRotation) {
                             requestedOrientation = if (fixedRotation) {
@@ -253,8 +253,22 @@ abstract class SharedLauncherActivity(
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             if (glassWallpaper != null) {
+                                // Looked at again when the launcher comes back, as the wallpaper may
+                                // have been changed in the meantime
+                                var isBehind by remember { mutableStateOf(false) }
+                                LaunchedEffect(glassWallpaper) {
+                                    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                        while (true) {
+                                            isBehind = withContext(Dispatchers.IO) {
+                                                GlassWallpaperStore.isPhoneWallpaper(this@SharedLauncherActivity)
+                                            }
+                                            delay(30_000)
+                                        }
+                                    }
+                                }
                                 GlassWallpaperLayer(
                                     wallpaper = glassWallpaper,
+                                    isBehind = isBehind,
                                     modifier = Modifier.fillMaxSize(),
                                     blurRadius = if (wallpaperBlur) wallpaperBlurRadius.dp else 0.dp,
                                     blurProgress = { wallpaperBlurProgress },
@@ -278,7 +292,6 @@ abstract class SharedLauncherActivity(
                                 lightNav,
                                 hideStatus,
                                 hideNav,
-                                widgetsOnHomeScreen,
                                 searchBarAutofocus,
                                 wallpaperBlur,
                                 wallpaperBlurRadius,
@@ -318,7 +331,7 @@ abstract class SharedLauncherActivity(
                                         searchable: SavableSearchable?,
                                         gesture: Gesture
                                     ): ScaffoldGesture? {
-                                        return when (action) {
+                                        return when (val action = action.withHomePages(gesture)) {
                                             is GestureAction.Search -> ScaffoldGesture(
                                                 component = searchComponent,
                                                 animation = when (gesture) {
@@ -329,17 +342,10 @@ abstract class SharedLauncherActivity(
                                                 },
                                             )
 
-                                            is GestureAction.Widgets ->
-                                                if (widgetsOnHomeScreen == true && action.target == WidgetScreenTarget.Default) {
-                                                    null
-                                                } else {
-                                                    ScaffoldGesture(
-                                                        component = WidgetsComponent.forTarget(
-                                                            action.target
-                                                        ),
-                                                        animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
-                                                    )
-                                                }
+                                            is GestureAction.Widgets -> ScaffoldGesture(
+                                                component = WidgetsComponent.forTarget(action.target),
+                                                animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
+                                            )
 
                                             is GestureAction.Notifications -> ScaffoldGesture(
                                                 component = NotificationsComponent,
@@ -348,21 +354,6 @@ abstract class SharedLauncherActivity(
 
                                             is GestureAction.QuickSettings -> ScaffoldGesture(
                                                 component = QuickSettingsComponent,
-                                                animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
-                                            )
-
-                                            is GestureAction.Recents -> ScaffoldGesture(
-                                                component = RecentsComponent,
-                                                animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
-                                            )
-
-                                            is GestureAction.PowerMenu -> ScaffoldGesture(
-                                                component = PowerMenuComponent,
-                                                animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
-                                            )
-
-                                            is GestureAction.ScreenLock -> ScaffoldGesture(
-                                                component = ScreenOffComponent,
                                                 animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
                                             )
 
@@ -391,11 +382,7 @@ abstract class SharedLauncherActivity(
                                     val gestures = gestures!!
 
                                     val config = ScaffoldConfiguration(
-                                        homeComponent = if (widgetsOnHomeScreen == true) {
-                                            ClockAndWidgetsHomeComponent
-                                        } else {
-                                            ClockHomeComponent
-                                        },
+                                        homeComponent = ClockAndWidgetsHomeComponent,
                                         searchComponent = searchComponent,
                                         swipeUp = getScaffoldGesture(
                                             gestures.swipeUpAction,
@@ -497,6 +484,8 @@ abstract class SharedLauncherActivity(
                                 }
                             }
                             LauncherBottomSheets()
+                            HeldAppIcon()
+                            if (mode == LauncherActivityMode.Launcher) WelcomeGuide()
                         }
                         }
                     }
@@ -512,6 +501,9 @@ abstract class SharedLauncherActivity(
      */
     var pauseOnHome = false
     var isNewIntent = false
+
+    /** True if something else covered the launcher completely since it was paused */
+    var wasStopped = false
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         isNewIntent = true
@@ -564,12 +556,14 @@ abstract class SharedLauncherActivity(
 
     override fun onStop() {
         super.onStop()
+        wasStopped = true
         PerformanceMonitor.onVisibleChanged(false)
     }
 
     override fun onPause() {
         super.onPause()
         isNewIntent = false
+        wasStopped = false
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

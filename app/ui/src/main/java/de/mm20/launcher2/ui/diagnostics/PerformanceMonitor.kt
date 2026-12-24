@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.diagnostics
 
+import de.mm20.launcher2.ui.glass.GlassStyle
 import android.os.Looper
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityManager
@@ -114,6 +115,55 @@ object PerformanceMonitor {
         }
     }
 
+    /** One of the slowest frames, and what its time went to */
+    internal class SlowFrame(val scene: String, val at: Long, val total: Long, val parts: List<Pair<String, Long>>) {
+        /** The two parts that took longest, such as "building 180 ms, drawing 20 ms" */
+        fun reason() = parts.sortedByDescending { it.second }.take(2).filter { it.second >= 1_000_000 }
+            .joinToString { (name, nanos) -> "$name ${nanos / 1_000_000} ms" }
+    }
+
+    private val slowest = mutableListOf<SlowFrame>()
+
+    /** For each screen, how long the parts of its frames took in total, and the number of frames */
+    private val partsByScene = linkedMapOf<String, Pair<LongArray, IntArray>>()
+
+    /** Keeps the slowest frames only */
+    internal fun addSlowFrame(frame: SlowFrame) {
+        slowest += frame
+        if (slowest.size > 15) slowest.remove(slowest.minBy { it.total })
+    }
+
+    private val frameParts = listOf(
+        "waiting for other work" to FrameMetrics.UNKNOWN_DELAY_DURATION,
+        "touch" to FrameMetrics.INPUT_HANDLING_DURATION,
+        "building" to FrameMetrics.ANIMATION_DURATION,
+        "arranging" to FrameMetrics.LAYOUT_MEASURE_DURATION,
+        "drawing" to FrameMetrics.DRAW_DURATION,
+        "sending pictures" to FrameMetrics.SYNC_DURATION,
+        "graphics commands" to FrameMetrics.COMMAND_ISSUE_DURATION,
+        "handing over" to FrameMetrics.SWAP_BUFFERS_DURATION,
+    )
+
+    /**
+     * How much of the launcher's code Android has translated ahead of time. The rest is translated
+     * while it is used for the first time, which is felt as short stops.
+     */
+    private fun preparedCode(context: Context): String = try {
+        val app = File(context.applicationInfo.sourceDir)
+        // Apps may not look into the folder, only at a file whose name they know
+        val cpu = when (Build.SUPPORTED_ABIS.first()) {
+            "arm64-v8a" -> "arm64"
+            "armeabi-v7a" -> "arm"
+            else -> Build.SUPPORTED_ABIS.first()
+        }
+        val size = File(app.parentFile, "oat/$cpu/base.odex").length()
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        val hours = (System.currentTimeMillis() - installed) / 3_600_000
+        (if (size > 1_000_000) "yes, ${size / 1048576} MB" else if (size == 0L) "unknown" else "no (${size / 1024} KB)") + ", installed $hours h ago"
+    } catch (_: Exception) {
+        "unknown"
+    }
+
     private class MinuteStats(val minute: Long) {
         var frames = 0
 
@@ -172,6 +222,7 @@ object PerformanceMonitor {
             metrics.getMetric(FrameMetrics.DEADLINE).takeIf { it > 0 } ?: frameBudgetNanos
         } else frameBudgetNanos
         val now = SystemClock.elapsedRealtime()
+        if (Build.VERSION.SDK_INT >= 33) GlassStyle.onFrame(metrics.getMetric(FrameMetrics.GPU_DURATION))
         synchronized(lock) {
             // Frames soon after a key press count as typing
             val name = fixedScenes[System.identityHashCode(window)]
@@ -183,7 +234,71 @@ object PerformanceMonitor {
                 untouchedByScene[name] = (untouchedByScene[name] ?: 0) + 1
             }
             if (nanos > budget * 3 / 2) minute(now).slow++
+            val (sums, counted) = partsByScene.getOrPut(name) { LongArray(frameParts.size + 1) to IntArray(2) }
+            frameParts.forEachIndexed { i, (_, id) -> sums[i] += metrics.getMetric(id) }
+            counted[0]++
+            if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION).let {
+                // Phones report nonsense for some frames
+                if (it in 1..500_000_000L) {
+                    sums[frameParts.size] += it
+                    counted[1]++
+                }
+            }
+            if (nanos > 30_000_000L) {
+                val parts = frameParts.map { (part, id) -> part to metrics.getMetric(id) }
+                // Only from Android 12 on
+                val graphics = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else 0L
+                addSlowFrame(SlowFrame(name, (now - startedAt) / 1000, nanos, parts + ("graphics chip" to graphics)))
+            }
         }
+    }
+
+    /** What the main thread was doing when it was stuck, and how often it was seen doing that */
+    private val stuckAt = HashMap<String, Int>()
+
+    /** When the main thread last answered, and whether it has been asked again since */
+    @Volatile
+    private var answered = true
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val answer = Runnable { answered = true }
+
+    /**
+     * Looks what the main thread is busy with, when it has not answered for 25 ms. Only while the
+     * screen is being touched and shortly after.
+     */
+    private val watch = object : Runnable {
+        override fun run() {
+            if (!isVisible || SystemClock.elapsedRealtime() - lastTouch > 2500) {
+                watching = false
+                return
+            }
+            if (!answered) {
+                val at = describeStack(Looper.getMainLooper().thread.stackTrace)
+                if (at != null) synchronized(lock) { if (at in stuckAt || stuckAt.size < 200) stuckAt.merge(at, 1, Int::plus) }
+            } else {
+                answered = false
+                mainHandler.postAtFrontOfQueue(answer)
+            }
+            handler.postDelayed(this, 25)
+        }
+    }
+
+    @Volatile
+    private var watching = false
+
+    /** The launcher's own function that is running, what it had called, and the step of the frame */
+    internal fun describeStack(stack: Array<StackTraceElement>): String? {
+        if (stack.isEmpty() || stack.any { it.methodName == "nativePollOnce" }) return null
+        fun name(e: StackTraceElement) = e.className.substringAfterLast('.').substringBefore("$$") + "." + e.methodName.substringBefore("\$lambda")
+        val own = stack.firstOrNull { it.className.startsWith("de.mm20.") && "diagnostics" !in it.className }
+        val step = when {
+            stack.any { it.methodName.startsWith("performMeasure") || it.methodName.startsWith("measureAndLayout") } -> "arranging"
+            stack.any { it.methodName.contains("ecompose") } -> "building"
+            stack.any { it.className.endsWith("RemoteViews") || it.className.endsWith("AppWidgetHostView") } -> "loading a widget"
+            stack.any { it.methodName == "draw" || it.methodName == "updateDisplayListIfDirty" } -> "drawing"
+            else -> "other"
+        }
+        return "$step: " + (own?.let { name(it) + " > " } ?: "") + name(stack[0])
     }
 
     private fun minute(now: Long): MinuteStats {
@@ -225,6 +340,11 @@ object PerformanceMonitor {
     /** Called for every touch and key press in the launcher's windows */
     fun onTouch() {
         lastTouch = SystemClock.elapsedRealtime()
+        if (!watching) {
+            watching = true
+            answered = true
+            handler.postDelayed(watch, 25)
+        }
     }
 
     fun onNotificationsChanged() {
@@ -239,6 +359,9 @@ object PerformanceMonitor {
             startedAt = SystemClock.elapsedRealtime()
             startCpu = Process.getElapsedCpuTime()
             scenes.clear()
+            slowest.clear()
+            partsByScene.clear()
+            stuckAt.clear()
             untouchedByScene.clear()
             minutes.clear()
             currentMinute = null
@@ -250,6 +373,8 @@ object PerformanceMonitor {
     }
 
     private var sampling = false
+    private var samples = 0
+    private var lastPss = 0f
     private var lastCpu = 0L
 
     /** Memory and processor use, once a minute */
@@ -265,7 +390,10 @@ object PerformanceMonitor {
                 val runtime = Runtime.getRuntime()
                 val speed = PhoneSpeed.measure(context)
                 val heap = (runtime.totalMemory() - runtime.freeMemory()) / 1048576f
-                val pss = Debug.getPss() / 1024f
+                // Android needs long to add this up, so away from the screen only now and then
+                if (isVisible || samples % 10 == 0 || lastPss == 0f) lastPss = Debug.getPss() / 1024f
+                samples++
+                val pss = lastPss
                 val cpu = Process.getElapsedCpuTime()
                 val threads = threadTimes()
                 val top = threads.entries
@@ -282,7 +410,7 @@ object PerformanceMonitor {
                     val index = (now - startedAt - 30_000).coerceAtLeast(0) / 60_000
                     val m = minutes.lastOrNull { it.minute <= index } ?: minute(now)
                     // Not right after the start, before the first frame
-                    if (m.frames == 0 && now - startedAt > 50_000) memoryAway = memoryBreakdown()
+                    if (m.frames == 0 && now - startedAt > 50_000 && samples % 10 == 1) memoryAway = memoryBreakdown()
                     m.heapMb = heap
                     m.pssMb = pss
                     m.cpuMs = cpu - lastCpu
@@ -348,6 +476,9 @@ object PerformanceMonitor {
             val minutesRunning = (now - startedAt) / 60_000
             val cpu = Process.getElapsedCpuTime() - startCpu
             appendLine("## Launcher")
+        appendLine("- Glass: ${if (GlassStyle.isLight) "light" else "full"}${if (GlassStyle.isLightAutomatic) ", turned on by itself" else ""}")
+        appendLine("- Graphics chip per frame: ${GlassStyle.graphicsMillis?.let { String.format(Locale.US, "%.1f ms", it) } ?: "not measured yet"}")
+        appendLine("- Code prepared ahead: ${preparedCode(context)}")
         appendLine("- Memory now: ${memoryBreakdown()}")
         appendLine("- Memory while in other apps: ${memoryAway ?: "not measured yet"}")
         appendLine("- Accessibility services: ${accessibility(context)}")
@@ -373,6 +504,29 @@ object PerformanceMonitor {
                         "${ms(s.percentile(0.5))} | ${ms(s.percentile(0.9))} | ${ms(s.percentile(0.99))} | ${ms(s.worst)} |"
                 )
             }
+            appendLine()
+            appendLine("## Where the time goes (average for each frame, in ms)")
+            appendLine("| Screen | " + frameParts.joinToString(" | ") { it.first } + " | graphics chip |")
+            appendLine("|---|" + "---|".repeat(frameParts.size + 1))
+            for ((name, value) in partsByScene) {
+                val (sums, counted) = value
+                appendLine("| $name | " + sums.indices.joinToString(" | ") {
+                    val frames = if (it == frameParts.size) counted[1] else counted[0]
+                    if (frames == 0) "?" else String.format(Locale.US, "%.1f", sums[it] / 1e6 / frames)
+                } + " |")
+            }
+            appendLine()
+            appendLine("## Slowest frames")
+            if (slowest.isEmpty()) appendLine("- None over 30 ms")
+            else {
+                appendLine("| At | Screen | Took | Mostly |")
+                appendLine("|---|---|---|---|")
+                for (f in slowest.sortedBy { it.at }) appendLine("| ${f.at} s | ${f.scene} | ${ms(f.total)} | ${f.reason()} |")
+            }
+            appendLine()
+            appendLine("## What the launcher was busy with when it did not answer for 25 ms")
+            if (stuckAt.isEmpty()) appendLine("- Never")
+            for ((at, count) in stuckAt.entries.sortedByDescending { it.value }.take(25)) appendLine("- $count × $at")
             appendLine()
             appendLine("## Search")
             if (searches.isEmpty()) appendLine("- No typing recorded yet")

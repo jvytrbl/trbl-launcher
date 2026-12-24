@@ -65,7 +65,7 @@ class ClockWidgetSettings internal constructor(
     }
 
     val fillHeight
-        get() = launcherDataStore.data.map { it.clockWidgetFillHeight || !it.homeScreenWidgets }
+        get() = launcherDataStore.data.map { it.clockWidgetFillHeight }
 
     fun setFillHeight(fillHeight: Boolean) {
         launcherDataStore.update {

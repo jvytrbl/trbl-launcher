@@ -52,7 +52,6 @@ interface PermissionsManager {
      * Special function for the accessibility service to report its status.
      * May not be called by anything else.
      */
-    fun reportAccessibilityServiceState(running: Boolean)
 }
 
 enum class PermissionGroup {
@@ -61,7 +60,6 @@ enum class PermissionGroup {
     Location,
     Notifications,
     AppShortcuts,
-    Accessibility,
     ManageProfiles,
     LockApps,
 }
@@ -82,7 +80,6 @@ internal class PermissionsManagerImpl(
         checkPermissionOnce(PermissionGroup.Location)
     )
     private val notificationsPermissionState = MutableStateFlow(false)
-    private val accessibilityPermissionState = MutableStateFlow(false)
     private val appShortcutsPermissionState = MutableStateFlow(
         checkPermissionOnce(PermissionGroup.AppShortcuts)
     )
@@ -142,15 +139,6 @@ internal class PermissionsManagerImpl(
                 pendingPermissionRequests.add(PermissionGroup.AppShortcuts)
             }
 
-            PermissionGroup.Accessibility -> {
-                try {
-                    context.tryStartActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    pendingPermissionRequests.add(PermissionGroup.Accessibility)
-                } catch (e: ActivityNotFoundException) {
-                    CrashReporter.logException(e)
-                }
-            }
-
         }
     }
 
@@ -188,10 +176,6 @@ internal class PermissionsManagerImpl(
                 } else false
             }
 
-            PermissionGroup.Accessibility -> {
-                accessibilityPermissionState.value
-            }
-
         }
     }
 
@@ -202,7 +186,6 @@ internal class PermissionsManagerImpl(
             PermissionGroup.Location -> locationPermissionState
             PermissionGroup.Notifications -> notificationsPermissionState
             PermissionGroup.AppShortcuts -> appShortcutsPermissionState
-            PermissionGroup.Accessibility -> accessibilityPermissionState
             PermissionGroup.ManageProfiles -> manageProfilesPermissionState
             PermissionGroup.LockApps -> lockAppsPermissionState
         }
@@ -221,7 +204,6 @@ internal class PermissionsManagerImpl(
             PermissionGroup.Location -> locationPermissionState.value = granted
             PermissionGroup.Notifications -> notificationsPermissionState.value = granted
             PermissionGroup.AppShortcuts -> appShortcutsPermissionState.value = granted
-            PermissionGroup.Accessibility -> accessibilityPermissionState.value = granted
             PermissionGroup.ManageProfiles -> manageProfilesPermissionState.value = granted
             PermissionGroup.LockApps -> lockAppsPermissionState.value = granted
         }
@@ -234,10 +216,6 @@ internal class PermissionsManagerImpl(
 
     override fun reportNotificationListenerState(running: Boolean) {
         notificationsPermissionState.value = running
-    }
-
-    override fun reportAccessibilityServiceState(running: Boolean) {
-        accessibilityPermissionState.value = running
     }
 
     companion object {

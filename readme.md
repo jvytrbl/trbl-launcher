@@ -69,14 +69,6 @@ back the same way at any time.
 
 You need JDK 17 or newer and the Android SDK.
 
-The beta described here is still on the branch `claude/smoother-launcher`, so check that out first:
-
-```
-git checkout claude/smoother-launcher
-```
-
-Then build it:
-
 ```
 ./gradlew :app:app:assembleDefaultDebug
 ```

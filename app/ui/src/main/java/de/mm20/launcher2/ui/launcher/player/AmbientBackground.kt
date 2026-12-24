@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.player
 
+import de.mm20.launcher2.ui.glass.GlassStyle
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.RuntimeShader
@@ -48,13 +49,14 @@ internal fun AmbientBackground(albumArt: Bitmap?, isMoving: Boolean, motion: Flo
     val colors by produceState<Bitmap?>(null, albumArt) {
         value = albumArt?.let { withContext(Dispatchers.Default) { blurCover(it, sigma) } }
     }
+    val moves = isMoving && !GlassStyle.isLight
     val time = remember { mutableFloatStateOf(0f) }
     val speed = remember { FloatArray(1) }
     val currentMotion by rememberUpdatedState(motion)
-    LaunchedEffect(isMoving && motion > 0f) {
+    LaunchedEffect(moves && motion > 0f) {
         // Animations are turned off in the system settings
         if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
-        flow(isMoving && currentMotion > 0f, speed) { time.floatValue += it * currentMotion }
+        flow(moves && currentMotion > 0f, speed) { time.floatValue += it * currentMotion }
     }
     Crossfade(colors, animationSpec = tween(900), label = "background") {
         if (it == null) return@Crossfade

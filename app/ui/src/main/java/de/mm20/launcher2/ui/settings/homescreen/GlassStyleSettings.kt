@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.settings.homescreen
 
+import de.mm20.launcher2.ui.component.preferences.SwitchPreference
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +66,16 @@ internal fun GlassStyleSettings(wallpaper: GlassWallpaper) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         GlassPreview(wallpaper)
+        // Older Android versions only have this one
+        if (Build.VERSION.SDK_INT >= 33) SwitchPreference(
+            title = stringResource(R.string.preference_glass_light),
+            summary = stringResource(
+                if (GlassStyle.isLightAutomatic) R.string.preference_glass_light_automatic
+                else R.string.preference_glass_light_summary
+            ),
+            value = GlassStyle.isLight,
+            onValueChanged = { GlassStyle.setLight(context, it) },
+        )
         SliderPreference(
             title = stringResource(R.string.preference_glass_smoke),
             value = GlassStyle.smoke, min = 0, max = 100, step = 5, live = true,

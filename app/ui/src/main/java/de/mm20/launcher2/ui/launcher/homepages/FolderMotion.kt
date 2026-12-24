@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -104,6 +105,9 @@ internal fun FolderGrowLayout(
                 (rect.center.y - panel.height / 2f).roundToInt(),
             ) {
                 alpha = ((p - 0.3f) / 0.5f).coerceIn(0f, 1f)
+                // Drawn once and then only scaled as a picture: drawing every name and icon again at
+                // each size is what makes frames slow. Sharp again once it stands still.
+                compositingStrategy = if (p == 1f) CompositingStrategy.Auto else CompositingStrategy.Offscreen
                 scaleX = rect.width / target.width
                 scaleY = scaleX
             }

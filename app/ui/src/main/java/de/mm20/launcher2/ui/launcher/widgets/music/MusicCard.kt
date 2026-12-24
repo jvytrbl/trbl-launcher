@@ -502,8 +502,12 @@ private const val MinIconAlpha = 24
 /** The visible part of [icon] between the rows [from] and [until] */
 private fun contentBounds(icon: Bitmap, until: Int, from: Int = 0): Rect? {
     val bounds = Rect(icon.width, icon.height, 0, 0)
+    if (until <= from) return null
+    // All at once: asking for each pixel takes long enough to be felt
+    val pixels = IntArray(icon.width * (until - from))
+    icon.getPixels(pixels, 0, icon.width, 0, from, icon.width, until - from)
     for (y in from until until) for (x in 0 until icon.width) {
-        if (icon.getPixel(x, y) ushr 24 < MinIconAlpha) continue
+        if (pixels[(y - from) * icon.width + x] ushr 24 < MinIconAlpha) continue
         bounds.left = minOf(bounds.left, x)
         bounds.top = minOf(bounds.top, y)
         bounds.right = maxOf(bounds.right, x + 1)

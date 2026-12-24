@@ -38,6 +38,10 @@
         android:usesCleartextTraffic="false"
         tools:ignore="GoogleAppIndexingWarning">
 
+        <!-- Lets the owner of the phone measure from a computer what the launcher spends its time on.
+             It gives no access to any data. -->
+        <profileable android:shell="true" tools:targetApi="29" />
+
         <meta-data
             android:name="android.webkit.WebView.MetricsOptOut"
             android:value="true" />

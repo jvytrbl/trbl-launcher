@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.search.common.grid
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
@@ -8,8 +10,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import de.mm20.launcher2.ui.launcher.homepages.HomeDragBus
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -107,48 +107,33 @@ fun GridItem(
         if (showPopup) viewModel.requestUpdatedSearchable(context)
     }
 
-    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val dragThreshold = 24.dp.toPixels()
+    // Held apps come up a little, to show that they can be moved
+    var lifted by remember(item.key) { mutableStateOf(false) }
+    val lift = animateFloatAsState(if (lifted) 1.14f else 1f, label = "lift")
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(4.dp)
-            .onGloballyPositioned { coordinates = it }
             .combinedClickable(
                 onClick = {
                     if (!launchOnPress || !viewModel.launch(context, bounds)) {
-                        showPopup = true
+                        showPopup = item !is Application
                     }
                 },
                 onLongClick = {
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                    showPopup = true
+                    // Apps are only picked up, see holdToPickUp
+                    showPopup = item !is Application
                 },
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
             )
             // Before the click handling in the order of touch events, which ends its long press
             .then(
-                // Hold and drag an app to put it on a home page. Without moving, the menu opens.
-                if (item !is Application) Modifier else Modifier.pointerInput(item.key) {
-                    var moved = 0f
-                    var dragging = false
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { moved = 0f; dragging = false },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            val position = coordinates?.takeIf { it.isAttached }
-                                ?.localToWindow(change.position) ?: return@detectDragGesturesAfterLongPress
-                            moved += amount.getDistance()
-                            // From here on, the activity follows the finger
-                            if (!dragging && moved > dragThreshold) {
-                                dragging = true
-                                showPopup = false
-                                HomeDragBus.start(item.key, position)
-                            }
-                        },
-                    )
+                if (item !is Application) Modifier
+                else Modifier.holdToPickUp(item.key, onHeld = { lifted = it }) { position ->
+                    HomeDragBus.start(item.key, viewModel.icon.value, position)
                 }
             ) then if (!showLabels) Modifier.padding(vertical = 4.dp) else Modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -183,7 +168,10 @@ fun GridItem(
         val iconShape = LocalIconShape.current
 
         Box(
-            modifier = if (highlight) {
+            modifier = Modifier.graphicsLayer {
+                scaleX = lift.value
+                scaleY = lift.value
+            } then if (highlight) {
                 Modifier
                     .background(
                         MaterialTheme.colorScheme.surfaceVariant,

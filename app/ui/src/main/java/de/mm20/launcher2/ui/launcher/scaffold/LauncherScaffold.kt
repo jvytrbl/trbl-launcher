@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.scaffold
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
 import android.app.WallpaperManager
 import android.view.animation.PathInterpolator
 import androidx.activity.compose.LocalActivity
@@ -1131,7 +1133,7 @@ internal fun LauncherScaffold(
             }
         }
 
-        val searchBarHeight by animateDpAsState(
+        val searchBarHeight = animateDpAsState(
             if (state.isSearchBarHidden) 0.dp
             else 56.dp
         )
@@ -1144,7 +1146,9 @@ internal fun LauncherScaffold(
 
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
-                    if (activity.pauseTime > 0L && System.currentTimeMillis() - activity.pauseTime < 50L && activity.isNewIntent) {
+                    // Home was pressed on the launcher itself: it was paused for a moment, but never
+                    // left the screen. How long that takes depends on how busy the phone is.
+                    if (activity.pauseTime > 0L && activity.isNewIntent && !activity.wasStopped) {
                         if (!state.isLocked) {
                             if (state.currentProgress > 0f) {
                                 state.onPredictiveBackEnd()
@@ -1361,10 +1365,15 @@ internal fun LauncherScaffold(
                     }
                 )
         ) {
-            val searchBarInsets = WindowInsets(
-                top = if (config.searchBarPosition == SearchBarPosition.Top) searchBarHeight + 8.dp else 8.dp,
-                bottom = if (config.searchBarPosition == SearchBarPosition.Bottom) searchBarHeight + 8.dp else 8.dp
-            )
+            // The home page keeps the space of the search bar while it is hidden. Giving it back
+            // little by little laid out every page and widget again in each frame, for as long as
+            // it took, whenever rearranging or editing widgets began or ended.
+            val homeSearchBarInsets = remember(config.searchBarPosition) {
+                SearchBarInsets(config.searchBarPosition) { 56.dp }
+            }
+            val searchBarInsets = remember(config.searchBarPosition) {
+                SearchBarInsets(config.searchBarPosition) { searchBarHeight.value }
+            }
 
             val systemGestureBottomInset =
                 WindowInsets.systemGestures.getBottom(LocalDensity.current)
@@ -1416,7 +1425,7 @@ internal fun LauncherScaffold(
                         .let { if (config.homeComponent.hasIme) it.union(WindowInsets.ime) else it }
                         .let {
                             if (config.searchBarStyle == SearchBarStyle.Hidden) it else it.add(
-                                searchBarInsets
+                                homeSearchBarInsets
                             )
                         }
                         .asPaddingValues(),
@@ -1838,4 +1847,18 @@ private fun Modifier.searchBarAnimation(
 private class SwipeMemory {
     /** Pixels scrolled. A list at its end can still move by a fraction of a pixel. */
     var scrolled = 0f
+}
+
+/** The space of the search bar. [height] is only read where the space is used, not where it is passed on. */
+private class SearchBarInsets(
+    private val position: SearchBarPosition,
+    private val height: () -> Dp,
+) : WindowInsets {
+    private fun Density.space(at: SearchBarPosition) =
+        (if (position == at) height() + 8.dp else 8.dp).roundToPx()
+
+    override fun getTop(density: Density) = density.space(SearchBarPosition.Top)
+    override fun getBottom(density: Density) = density.space(SearchBarPosition.Bottom)
+    override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+    override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
 }

@@ -1,5 +1,21 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
+import de.mm20.launcher2.ui.diagnostics.DrawParts
+import de.mm20.launcher2.ui.glass.GlassStyle
+import de.mm20.launcher2.widgets.NotesWidget
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.SideEffect
+import kotlin.math.sin
+import kotlin.math.PI
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.runtime.staticCompositionLocalOf
 import de.mm20.launcher2.ui.component.fadeBottom
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -155,6 +171,9 @@ private val RowHeight = 108.dp
 
 /** Rows grow to fill the page down to the dots, up to this */
 private val RowMaxHeight = 124.dp
+
+/** Room above the page for Remove, App info and Uninstall while rearranging */
+private val ActionsHeight = 40.dp
 private const val EdgeDelay = 420L
 
 /** Where a dragged item can be dropped, besides a cell or the dock */
@@ -199,30 +218,52 @@ private class DragState {
     }
 }
 
-/** Where cells, dock slots, folder apps and drop actions are, to find what is under the finger */
+/** The things of one kind on the screen, by key, and where they are when asked */
+private class Places<K>(private val geometry: Geometry) {
+    private val coordinates = mutableMapOf<K, LayoutCoordinates>()
+
+    operator fun set(key: K, value: LayoutCoordinates) { coordinates[key] = value }
+    operator fun get(key: K): Rect? = coordinates[key]?.let { geometry.place(it) }
+    fun remove(key: K) { coordinates.remove(key) }
+
+    /** The first at [position], of those that [filter] lets through */
+    fun at(position: Offset, margin: Float = 0f, filter: (K) -> Boolean = { true }): K? =
+        coordinates.entries.firstOrNull { (key, value) ->
+            filter(key) && geometry.place(value)?.inflate(margin)?.contains(position) == true
+        }?.key
+}
+
+/**
+ * Where cells, dock slots, folder apps and drop actions are, to find what is under the finger. Only
+ * worked out then: keeping it up to date for every icon takes long in each frame of a swipe, or
+ * while the icons wobble.
+ */
 private class Geometry {
     var root: LayoutCoordinates? = null
-    val slots = mutableMapOf<HomeSlot, Rect>()
-    val actions = mutableMapOf<DropAction, Rect>()
+    val slots = Places<HomeSlot>(this)
+    val actions = Places<DropAction>(this)
 
     /** The open folder's panel, and the grid of apps in it */
-    var folderPanel: Rect? = null
-    var folderGrid: Rect? = null
+    var folderPanelCoordinates: LayoutCoordinates? = null
+    var folderGridCoordinates: LayoutCoordinates? = null
+    val folderPanel get() = folderPanelCoordinates?.let(::place)
+    val folderGrid get() = folderGridCoordinates?.let(::place)
 
     /** The icons of the folders, which open folders grow out of */
-    val folderIcons = mutableMapOf<HomeSlot, Rect>()
+    val folderIcons = Places<HomeSlot>(this)
 
     /** The folder that is open or on its way, whose icon is part of the motion and not in its cell */
     var movingFolder by mutableStateOf<HomeSlot?>(null)
 
-    /** Widgets by id: their page and bounds */
-    val widgets = mutableMapOf<String, Pair<Int, Rect>>()
+    /** Widgets by id, and the page of each */
+    val widgets = Places<String>(this)
+    val widgetPages = mutableMapOf<String, Int>()
 
     /** Resize handles of widgets, which the long press leaves alone */
-    val handles = mutableMapOf<String, Rect>()
+    val handles = Places<String>(this)
 
     /** The cell grid of each app page */
-    val grids = mutableMapOf<Int, Rect>()
+    val grids = Places<Int>(this)
 
     fun cellSize(page: Int): Size? = grids[page]?.let { Size(it.width / HomeColumns, it.height / HomeRows) }
 
@@ -251,7 +292,7 @@ internal fun HomePages(
     onEditModeChange: (Boolean) -> Unit,
     onPageChange: (Int) -> Unit,
     onLyricsShown: (Float) -> Unit,
-    onDragFromAppList: () -> Unit,
+    onDragFromAppList: suspend () -> Unit,
     homePage: @Composable (cutOff: Dp) -> Unit,
 ) {
     val viewModel: HomePagesVM = viewModel()
@@ -265,17 +306,10 @@ internal fun HomePages(
     val lead = if (hasMusic) 1 else 0
     val currentLead by rememberUpdatedState(lead)
     val pager = rememberPagerState { lead + 1 + layout.pages.size }
-    fun current() = pager.currentPage - currentLead
-    // When the lyrics page comes or goes, the page shown stays the same
+    // How many pages before page 1 the pager has already been moved for
     var appliedLead by remember { mutableIntStateOf(0) }
-    LaunchedEffect(lead) {
-        val delta = lead - appliedLead
-        if (delta == 0) return@LaunchedEffect
-        // The pager knows of the new page from the next frame on
-        withFrameNanos { }
-        pager.scrollToPage((pager.currentPage + delta).coerceAtLeast(0))
-        appliedLead = lead
-    }
+    fun current() = pager.currentPage - appliedLead
+    KeepPageEffect(pager, lead, appliedLead) { appliedLead = it }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -308,6 +342,8 @@ internal fun HomePages(
             }
         }.collect { PerformanceMonitor.homeScene = it }
     }
+
+    val isRearranging = remember { { editMode } }
 
     fun setEditMode(on: Boolean) {
         if (editMode == on) return
@@ -465,13 +501,11 @@ internal fun HomePages(
     }
 
     // The home button always leads back to the clock and widgets page
-    LaunchedEffect(Unit) {
-        HomeButtonEvents.presses.collect {
-            if (drag.item != null) return@collect
-            openFolder = null
-            setEditMode(false)
-            pager.animateScrollToPage(currentLead)
-        }
+    HomeButtonEffect(pager, page1 = { currentLead }) {
+        if (drag.item != null) return@HomeButtonEffect false
+        openFolder = null
+        setEditMode(false)
+        true
     }
 
     // An app dragged out of the app list: the list closes and the drag goes on here
@@ -479,11 +513,24 @@ internal fun HomePages(
         HomeDragBus.events.collect { event ->
             when (event) {
                 is HomeDragBus.Event.Start -> {
-                    if (currentApps[event.key] == null) return@collect
-                    currentOnDragFromAppList()
-                    if (current() <= 0) scope.launch { pager.animateScrollToPage(currentLead + 1) }
+                    if (currentApps[event.key] == null) {
+                        HomeDragBus.cancel()
+                        return@collect
+                    }
                     val position = geometry.fromWindow(event.position) ?: return@collect
-                    startDrag(HomeItem.App(event.key), DragSource.AppList(event.key), position)
+                    // It has vibrated already, when the app was held
+                    openFolder = null
+                    drag.item = HomeItem.App(event.key)
+                    drag.source = DragSource.AppList(event.key)
+                    drag.position = position
+                    scope.launch {
+                        // At once: the app list still covers it
+                        if (current() <= 0) pager.scrollToPage(currentLead + 1)
+                        currentOnDragFromAppList()
+                        // One after the other, as everything in the same moment is felt as a stop.
+                        // This also hides the search bar, which would cover Remove.
+                        if (drag.source is DragSource.AppList) setEditMode(true)
+                    }
                 }
 
                 is HomeDragBus.Event.Move ->
@@ -524,12 +571,10 @@ internal fun HomePages(
                     } else null
                     val slot = if (folder == null) slotAt(geometry, start, current() - 1) else null
                     val widgetHit = if (folder == null && current() > 0) {
-                        geometry.widgets.entries.firstOrNull { (_, value) ->
-                            value.first == current() - 1 && value.second.contains(start)
-                        }
+                        geometry.widgets.at(start) { geometry.widgetPages[it] == current() - 1 }
                     } else null
                     // A resize handle has its own gesture
-                    if (editMode && geometry.handles.values.any { it.contains(start) }) return@awaitEachGesture
+                    if (editMode && geometry.handles.at(start, margin = 8f) != null) return@awaitEachGesture
                     // The clock page has its own long press; an open folder only lets its apps be dragged
                     if (folder != null && folderKey == null) return@awaitEachGesture
                     // Page 1 has its own long press, and no dock
@@ -563,11 +608,12 @@ internal fun HomePages(
                         return@awaitEachGesture
                     }
 
-                    val placed = widgetHit?.let { hit ->
-                        currentLayout.pages.getOrNull(hit.value.first)?.widgets?.firstOrNull { it.id == hit.key }
+                    val placed = widgetHit?.let { id ->
+                        currentLayout.pages.getOrNull(current() - 1)?.widgets?.firstOrNull { it.id == id }
                     }
-                    if (widgetHit != null && placed != null) {
-                        startWidgetDrag(placed, widgetHit.value.second, start)
+                    val widgetBounds = widgetHit?.let { geometry.widgets[it] }
+                    if (placed != null && widgetBounds != null) {
+                        startWidgetDrag(placed, widgetBounds, start)
                     } else if (folder != null && folderKey != null) {
                         startFolderDrag(folder, folderKey, start)
                     } else {
@@ -604,8 +650,19 @@ internal fun HomePages(
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = keptPages,
             userScrollEnabled = !drag.isActive,
+            // The same page is kept when the lyrics page comes before it, not built again
+            key = { it - lead },
         ) { physical ->
             val page = physical - lead
+            // Android goes through every part of what is drawn in each frame, on or off the screen. So
+            // only the pages that can be seen are drawn, and the ones beside them, to be ready.
+            val isNear by remember(physical) {
+                derivedStateOf {
+                    abs(pager.settledPage - physical) <= 1 ||
+                            abs(pager.currentPage + pager.currentPageOffsetFraction - physical) < 1f
+                }
+            }
+            Box(Modifier.fillMaxSize().drawWithContent { if (isNear) drawContent() }) {
             if (page < 0) {
                 val active by remember(physical) {
                     derivedStateOf { abs(pager.currentPage + pager.currentPageOffsetFraction - physical) < 1f }
@@ -620,6 +677,7 @@ internal fun HomePages(
                     Modifier
                         .fillMaxSize()
                         .padding(bottom = reservedOnPage1)
+                        .drawWithContent { if (!DrawParts.noPage1) drawContent() }
                         .fadeBottom(FadeHeight)
                 ) {
                     homePage(reservedOnPage1)
@@ -629,20 +687,32 @@ internal fun HomePages(
                 val seen by remember(physical) {
                     derivedStateOf { abs(pager.currentPage + pager.currentPageOffsetFraction - physical) < 1f }
                 }
-                CompositionLocalProvider(LocalWobble provides (seen && !pickWidget)) {
+                // The pages beside this one follow a moment later, not all in the same frame
+                var pageEditMode by remember { mutableStateOf(editMode) }
+                LaunchedEffect(editMode, seen) {
+                    if (!seen) delay(250L + 120L * (physical % 3))
+                    pageEditMode = editMode
+                }
+                CompositionLocalProvider(
+                    LocalWobble provides rememberWobble(seen && pageEditMode && !pickWidget),
+                    LocalIsRearranging provides isRearranging,
+                ) {
+                    Box(Modifier.drawWithContent { if (!DrawParts.noPages) drawContent() }) {
                     AppPage(
                         page = page - 1,
                         layout = layout,
                         apps = apps,
-                        editMode = editMode,
+                        editMode = pageEditMode,
                         drag = drag,
                         geometry = geometry,
                         onOpenFolder = { openFolder = it },
                         widgets = widgets,
-                        topPadding = insets.calculateTopPadding() + if (editMode) 56.dp else 16.dp,
+                        topPadding = insets.calculateTopPadding() + 16.dp,
                         bottomPadding = reserved + if (hasMusic) MiniBarSpace else 0.dp,
                     )
+                    }
                 }
+            }
             }
         }
 
@@ -668,9 +738,15 @@ internal fun HomePages(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // On the app pages only: page 1 has the music widget
-            val barShown = dockShown(current(), pager.currentPageOffsetFraction)
-            if (hasMusic && !editMode && barShown > 0.01f) {
-                MiniMusicBar(Modifier.graphicsLayer { alpha = barShown })
+            val barVisible by remember {
+                derivedStateOf { dockShown(current(), pager.currentPageOffsetFraction) > 0.01f }
+            }
+            if (hasMusic && barVisible) {
+                MiniMusicBar(Modifier.graphicsLayer {
+                    alpha = if (editMode) 0f else dockShown(current(), pager.currentPageOffsetFraction)
+                    // Out of the way of the finger, but kept for afterwards
+                    translationX = if (editMode) size.width * 2 else 0f
+                })
                 Spacer(Modifier.height(MiniBarSpace - 52.dp))
             } else if (hasMusic) {
                 Spacer(Modifier.height(MiniBarSpace))
@@ -689,8 +765,11 @@ internal fun HomePages(
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.graphicsLayer { alpha = dockShown(current(), pager.currentPageOffsetFraction) }) {
-                CompositionLocalProvider(LocalWobble provides !pickWidget) {
-                    Dock(layout, apps, editMode, drag, geometry, onOpenFolder = { openFolder = it })
+                CompositionLocalProvider(
+                    LocalWobble provides rememberWobble(editMode && !pickWidget),
+                    LocalIsRearranging provides isRearranging,
+                ) {
+                    Dock(layout, apps, drag, geometry, onOpenFolder = { openFolder = it })
                 }
             }
         }
@@ -801,7 +880,8 @@ internal fun HomePages(
             },
         )
 
-        val dragged = drag.item
+        // One from the app list is drawn above everything, see HeldAppIcon
+        val dragged = drag.item.takeIf { drag.source !is DragSource.AppList }
         if (dragged != null) {
             val iconSize = homeIconSize()
             val half = with(density) { (iconSize / 2).toPx() }
@@ -844,6 +924,63 @@ private fun PageEdge(left: Boolean, active: Boolean, adds: Boolean = false) {
             tint = Color.White,
             modifier = Modifier.size(22.dp),
         )
+    }
+}
+
+/** Leads back to [page1] whenever the home button is pressed, if [onPress] agrees */
+@Composable
+internal fun HomeButtonEffect(pager: PagerState, page1: () -> Int, onPress: () -> Boolean) {
+    val currentPage1 by rememberUpdatedState(page1)
+    val currentOnPress by rememberUpdatedState(onPress)
+    LaunchedEffect(pager) {
+        HomeButtonEvents.presses.collectLatest {
+            if (!currentOnPress()) return@collectLatest
+            repeat(3) {
+                try {
+                    pager.animateScrollToPage(currentPage1())
+                    return@collectLatest
+                } catch (e: CancellationException) {
+                    // Something else moved the pages. Only this animation ends: without catching it,
+                    // the home button would not be listened to again until the launcher restarts.
+                    currentCoroutineContext().ensureActive()
+                    withFrameNanos { }
+                    // The finger took over
+                    if (pager.isScrollInProgress) return@collectLatest
+                }
+            }
+        }
+    }
+}
+
+/** Keeps the page that is shown when the lyrics page comes or goes: [lead] pages come before page 1 */
+@Composable
+internal fun KeepPageEffect(pager: PagerState, lead: Int, appliedLead: Int, onApplied: (Int) -> Unit) {
+    SideEffect {
+        val delta = lead - appliedLead
+        if (delta == 0) return@SideEffect
+        // Before the pages are arranged for this frame: later, the lyrics page would be seen for a
+        // moment when the first song begins
+        pager.requestScrollToPage(
+            (pager.currentPage + delta).coerceAtLeast(0),
+            if (pager.currentPage + delta < 0) 0f else pager.currentPageOffsetFraction,
+        )
+        onApplied(lead)
+    }
+    // Whatever stops a swipe on its way, such as the lyrics page coming in just then: the pages never
+    // stay between two places
+    LaunchedEffect(pager) {
+        snapshotFlow { !pager.isScrollInProgress && abs(pager.currentPageOffsetFraction) > 0.001f }.collect { isStuck ->
+            if (!isStuck) return@collect
+            delay(60)
+            if (!pager.isScrollInProgress && abs(pager.currentPageOffsetFraction) > 0.001f) {
+                try {
+                    pager.animateScrollToPage(pager.currentPage)
+                } catch (e: CancellationException) {
+                    // The finger took over. Only this animation ends, not the watching.
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+        }
     }
 }
 
@@ -901,12 +1038,9 @@ private fun rememberBadge(app: Application): State<Badge?> {
 private fun homeIconSize(): Dp = (LocalGridSettings.current.iconSize * 5 / 4).dp
 
 private fun slotAt(geometry: Geometry, position: Offset, page: Int): HomeSlot? =
-    geometry.slots.entries.firstOrNull { (slot, rect) ->
-        (slot is HomeSlot.Dock || (slot is HomeSlot.Cell && slot.page == page)) && rect.contains(position)
-    }?.key
+    geometry.slots.at(position) { it is HomeSlot.Dock || (it is HomeSlot.Cell && it.page == page) }
 
-private fun actionAt(geometry: Geometry, position: Offset): DropAction? =
-    geometry.actions.entries.firstOrNull { it.value.contains(position) }?.key
+private fun actionAt(geometry: Geometry, position: Offset): DropAction? = geometry.actions.at(position, margin = 12f)
 
 @Composable
 private fun AppPage(
@@ -923,16 +1057,24 @@ private fun AppPage(
 ) {
     val homePage = layout.pages.getOrNull(page) ?: return
     val cells = homePage.cells
-    val top by animateDpAsState(topPadding, label = "top")
+    val shrunk = animateFloatAsState(if (editMode) 1f else 0f, label = "room for the actions")
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .padding(top = top, bottom = bottomPadding, start = 10.dp, end = 10.dp)
+            .padding(top = topPadding, bottom = bottomPadding, start = 10.dp, end = 10.dp)
+            // The whole page is drawn a little smaller, to make room for the actions above it. With
+            // another size, every icon would be laid out again and widgets would load again.
+            .graphicsLayer {
+                val scale = 1f - ActionsHeight.toPx() / size.height * shrunk.value
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
     ) {
         val cellWidth = maxWidth / HomeColumns
         // Rows share the height down to the dots (or the music bar), so no empty band is left
         val cellHeight = minOf(RowMaxHeight, maxHeight / HomeRows)
-        Column(Modifier.onGloballyPositioned { c -> geometry.place(c)?.let { geometry.grids[page] = it } }) {
+        Column(Modifier.onPlaced { geometry.grids[page] = it }) {
             for (row in 0 until HomeRows) {
                 Row {
                     for (column in 0 until HomeColumns) {
@@ -944,11 +1086,9 @@ private fun AppPage(
                         }
                         Cell(
                             slot = slot,
-                            item = cells.getOrNull(index).takeIf { !drag.hides(slot) },
+                            storedItem = cells.getOrNull(index),
+                            drag = drag,
                             apps = apps,
-                            editMode = editMode,
-                            highlighted = drag.hoverSlot == slot,
-                            joining = drag.hoverSlot == slot && cells.getOrNull(index) != null,
                             geometry = geometry,
                             onOpenFolder = onOpenFolder,
                             modifier = Modifier.size(cellWidth, cellHeight),
@@ -1006,6 +1146,7 @@ private fun PageWidget(
     DisposableEffect(placed.id) {
         onDispose {
             geometry.widgets.remove(placed.id)
+            geometry.widgetPages.remove(placed.id)
             geometry.handles.remove(placed.id)
         }
     }
@@ -1014,14 +1155,24 @@ private fun PageWidget(
             .offset(cellWidth * placed.x, cellHeight * placed.y)
             .size(width, height)
             .padding(6.dp)
-            .onGloballyPositioned { c -> geometry.place(c)?.let { geometry.widgets[placed.id] = page to it } }
+            .onPlaced {
+                geometry.widgets[placed.id] = it
+                geometry.widgetPages[placed.id] = page
+            }
     ) {
         if (widget != null) {
             // App widgets take the height they are given; the others are cut to the area
             val sized = if (widget is AppWidget) {
                 widget.copy(config = widget.config.copy(height = (height - 12.dp).value.toInt(), width = (width - 12.dp).value.toInt()))
             } else widget
-            Box(Modifier.fillMaxSize().clip(shape)) {
+            Box(
+                Modifier.fillMaxSize().clip(shape),
+                // Lists begin at the top; the others would leave a gap below them only
+                contentAlignment = when (widget) {
+                    is AppWidget, is CalendarWidget, is AppsWidget, is NotesWidget -> Alignment.TopCenter
+                    else -> Alignment.Center
+                },
+            ) {
                 WidgetItem(
                     widget = sized,
                     modifier = Modifier.fillMaxWidth(),
@@ -1059,7 +1210,7 @@ private fun PageWidget(
                     .align(Alignment.BottomEnd)
                     .offset(6.dp, 6.dp)
                     .size(34.dp)
-                    .onGloballyPositioned { c -> geometry.place(c)?.let { geometry.handles[placed.id] = it.inflate(8f) } }
+                    .onPlaced { geometry.handles[placed.id] = it }
                     .background(Color.White, CircleShape)
                     .pointerInput(placed) {
                         detectDragGestures(
@@ -1098,23 +1249,38 @@ private fun defaultWidgetSize(widget: Widget, cell: DpSize): Pair<Int, Int> = wh
 @Composable
 private fun Cell(
     slot: HomeSlot,
-    item: HomeItem?,
+    /** What is stored here, also while it is being dragged away */
+    storedItem: HomeItem?,
+    drag: DragState,
     apps: Map<String, Application>,
-    editMode: Boolean,
-    highlighted: Boolean,
-    joining: Boolean,
     geometry: Geometry,
     onOpenFolder: (HomeSlot) -> Unit,
     modifier: Modifier,
     showLabel: Boolean = true,
 ) {
+    // Each cell looks for itself: only those that change are drawn anew while the finger moves
+    val hidden by remember(slot, drag) { derivedStateOf { drag.hides(slot) } }
+    val highlighted by remember(slot, drag) { derivedStateOf { drag.hoverSlot == slot } }
+    val joining = highlighted && storedItem != null
+    val item = storedItem.takeIf { !hidden }
     val iconSize = homeIconSize()
+    val ring by animateFloatAsState(if (highlighted) 1f else 0f, tween(180), label = "ring")
+    val isRearranging = LocalIsRearranging.current
     Box(
-        modifier.onGloballyPositioned { c -> geometry.place(c)?.let { geometry.slots[slot] = it } },
+        modifier
+            .onPlaced { geometry.slots[slot] = it }
+            // A faint ring where an app could go. Only drawn: with it as a part of its own, all
+            // cells would be built again when rearranging starts.
+            .drawBehind {
+                if (item != null || ring > 0f || !isRearranging()) return@drawBehind
+                val middle = center.copy(y = center.y - if (showLabel) 9.dp.toPx() else 0f)
+                val radius = (iconSize + 8.dp).toPx() * 0.85f / 2
+                drawCircle(Color.White, radius, middle, alpha = 0.06f)
+                drawCircle(Color.White, radius, middle, alpha = 0.3f, style = Stroke(1.5.dp.toPx()))
+            },
         contentAlignment = Alignment.Center,
     ) {
-        val ring by animateFloatAsState(if (highlighted) 1f else 0f, tween(180), label = "ring")
-        if (ring > 0f || (editMode && item == null)) {
+        if (ring > 0f) {
             // On an app, a larger rounded square shows that the two will make a folder
             val shape = if (joining) RoundedCornerShape(iconSize * 0.4f) else CircleShape
             Box(
@@ -1128,12 +1294,12 @@ private fun Cell(
         }
         if (item != null) {
             val scale by animateFloatAsState(if (joining) 0.88f else 1f, label = "join")
-            Box(Modifier.scale(scale)) {
+            Box(if (scale == 1f) Modifier else Modifier.scale(scale)) {
                 when (item) {
-                    is HomeItem.App -> apps[item.key]?.let { AppCell(it, iconSize, editMode, showLabel) }
+                    is HomeItem.App -> apps[item.key]?.let { AppCell(it, iconSize, showLabel) }
                     is HomeItem.Folder -> FolderCell(
-                        item, apps, iconSize, editMode, showLabel,
-                        onIconPlaced = { c -> geometry.place(c)?.let { geometry.folderIcons[slot] = it } },
+                        item, apps, iconSize, showLabel,
+                        onIconPlaced = { geometry.folderIcons[slot] = it },
                         isMoving = geometry.movingFolder == slot,
                     ) { onOpenFolder(slot) }
                 }
@@ -1142,49 +1308,80 @@ private fun Cell(
     }
 }
 
-/** Whether icons wobble while rearranging: not on pages that are not shown, or behind a sheet */
-private val LocalWobble = compositionLocalOf { true }
+/**
+ * Moves the icons of a page while rearranging. [time] runs from 0 to 1 for all of them together, and
+ * is null while they stand still. It is only read while drawing, so that starting and stopping does
+ * not build a page of icons again.
+ */
+@Stable
+private class WobbleClock {
+    var time by mutableStateOf<State<Float>?>(null)
+}
+
+private val LocalWobble = staticCompositionLocalOf { WobbleClock() }
+
+@Composable
+private fun rememberWobble(on: Boolean): WobbleClock {
+    val clock = remember { WobbleClock() }
+    val time = if (!on) null else rememberInfiniteTransition(label = "wobble").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(WobbleMillis, easing = LinearEasing)),
+        label = "time",
+    )
+    SideEffect { clock.time = time }
+    return clock
+}
+
+private const val WobbleMillis = 6000
+
+/** The angle of an icon at [time]. The icons differ a little, and all are where they began when it starts again. */
+internal fun wobbleAngle(time: Float, seed: Int): Float {
+    val swings = 10 + seed.mod(4)
+    val start = seed.mod(7) / 7f
+    return 1.4f * sin((time * swings + start) * 2f * PI.toFloat())
+}
 
 /** A slight wobble while rearranging, so it is clear that apps can be moved */
 @Composable
-private fun Modifier.wobble(on: Boolean, seed: Int): Modifier {
-    if (!on || !LocalWobble.current) return this
-    val transition = rememberInfiniteTransition(label = "wobble")
-    val angle by transition.animateFloat(
-        initialValue = -1.4f, targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(tween(260 + seed % 4 * 25), RepeatMode.Reverse),
-        label = "angle",
-    )
-    return graphicsLayer { rotationZ = angle }
+private fun Modifier.wobble(seed: Int): Modifier {
+    val clock = LocalWobble.current
+    return graphicsLayer { rotationZ = clock.time?.let { wobbleAngle(it.value, seed) } ?: 0f }
 }
+
+/** Asked when an app is tapped, so that the icons need not change with it */
+private val LocalIsRearranging = staticCompositionLocalOf<() -> Boolean> { { false } }
 
 @Composable
 private fun AppCell(
     app: Application,
     iconSize: Dp,
-    editMode: Boolean,
     showLabel: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val isRearranging = LocalIsRearranging.current
     val viewModel: HomePagesVM = viewModel()
     val icon by rememberIcon(app, iconSize)
     val badge by rememberBadge(app)
     val context = LocalContext.current
-    var bounds by remember { mutableStateOf(IntRect.Zero) }
+    // Where the icon is, asked for when it is tapped
+    val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val label = app.labelOverride ?: app.label
     Column(
         modifier = modifier
-            .wobble(editMode, app.key.hashCode())
+            .wobble(app.key.hashCode())
             .clickable(
-                enabled = !editMode,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { viewModel.launch(app, context, bounds) }
+            ) { if (!isRearranging()) {
+                    val bounds = placed[0]?.takeIf { it.isAttached }?.boundsInWindow()?.roundToIntRect()
+                    viewModel.launch(app, context, bounds)
+                }
+            }
             .semantics { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         HomeIcon(
-            modifier = Modifier.onGloballyPositioned { bounds = it.boundsInWindow().roundToIntRect() },
+            modifier = Modifier.onPlaced { placed[0] = it },
             size = iconSize,
             icon = { icon },
             badge = { badge },
@@ -1199,6 +1396,7 @@ private fun FolderIcon(folder: HomeItem.Folder, apps: Map<String, Application>, 
     val smoke by HomeIconStyle.smoke.collectAsStateWithLifecycle()
     Box(
         Modifier
+            .asPicture()
             .size(iconSize)
             .background(if (smoke) Color(0xD6060609) else Color.White.copy(alpha = 0.18f), shape)
             .border(1.dp, Color.White.copy(alpha = if (smoke) 0.24f else 0.42f), shape)
@@ -1220,7 +1418,6 @@ private fun FolderCell(
     folder: HomeItem.Folder,
     apps: Map<String, Application>,
     iconSize: Dp,
-    editMode: Boolean,
     showLabel: Boolean,
     onIconPlaced: (LayoutCoordinates) -> Unit,
     isMoving: Boolean,
@@ -1228,7 +1425,7 @@ private fun FolderCell(
 ) {
     Column(
         modifier = Modifier
-            .wobble(editMode, folder.name.hashCode())
+            .wobble(folder.name.hashCode())
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1239,7 +1436,7 @@ private fun FolderCell(
     ) {
         Box(
             Modifier
-                .onGloballyPositioned(onIconPlaced)
+                .onPlaced(onIconPlaced)
                 .graphicsLayer { alpha = if (isMoving) 0f else 1f }
         ) { FolderIcon(folder, apps, iconSize) }
         if (showLabel) Label(folder.name)
@@ -1262,14 +1459,14 @@ private fun FolderPanel(
         onDispose {
             // A folder needs a name
             if (name.isBlank()) onRename(DefaultFolderName)
-            geometry.folderPanel = null
-            geometry.folderGrid = null
+            geometry.folderPanelCoordinates = null
+            geometry.folderGridCoordinates = null
         }
     }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { c -> geometry.folderPanel = geometry.place(c) }
+            .onPlaced { geometry.folderPanelCoordinates = it }
             // Taps on the panel itself do not close it
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .padding(top = 18.dp, bottom = 24.dp, start = 8.dp, end = 8.dp),
@@ -1323,7 +1520,7 @@ private fun FolderPanel(
                 keys = keys,
                 cellWidth = 84.dp,
                 rowSpacing = 16.dp,
-                modifier = Modifier.onGloballyPositioned { c -> geometry.folderGrid = geometry.place(c) },
+                modifier = Modifier.onPlaced { geometry.folderGridCoordinates = it },
             ) { key ->
                 val app = apps[key]
                 Box(
@@ -1332,7 +1529,7 @@ private fun FolderPanel(
                         .graphicsLayer { alpha = if (key == draggedKey) 0f else 1f },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (app != null) AppCell(app, iconSize, editMode = false, showLabel = true)
+                    if (app != null) AppCell(app, iconSize, showLabel = true)
                 }
             }
         }
@@ -1362,10 +1559,11 @@ private fun Label(text: String) {
     Text(
         text = text,
         modifier = Modifier
+            .asPicture()
             .width(84.dp)
             .padding(top = 5.dp),
         style = MaterialTheme.typography.bodySmall.copy(
-            shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
+            shadow = if (DrawParts.noShadows) null else Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
         ),
         color = Color.White,
         textAlign = TextAlign.Center,
@@ -1393,7 +1591,6 @@ internal fun glassModifier(shape: RoundedCornerShape): Modifier {
 private fun Dock(
     layout: HomeLayout,
     apps: Map<String, Application>,
-    editMode: Boolean,
     drag: DragState,
     geometry: Geometry,
     onOpenFolder: (HomeSlot) -> Unit,
@@ -1414,11 +1611,9 @@ private fun Dock(
             val slot = HomeSlot.Dock(i)
             Cell(
                 slot = slot,
-                item = layout.dock.getOrNull(i).takeIf { !drag.hides(slot) },
+                storedItem = layout.dock.getOrNull(i),
+                drag = drag,
                 apps = apps,
-                editMode = editMode,
-                highlighted = drag.hoverSlot == slot,
-                joining = drag.hoverSlot == slot && layout.dock.getOrNull(i) != null,
                 geometry = geometry,
                 onOpenFolder = onOpenFolder,
                 modifier = Modifier
@@ -1507,7 +1702,7 @@ private fun DropTarget(action: DropAction, icon: Int, label: Int, drag: DragStat
     Row(
         modifier = Modifier
             .scale(scale)
-            .onGloballyPositioned { c -> geometry.place(c)?.let { geometry.actions[action] = it.inflate(12f) } }
+            .onPlaced { geometry.actions[action] = it }
             .then(glassModifier(shape))
             .background(Color.White.copy(alpha = if (hovered) 0.3f else 0f), shape)
             .padding(horizontal = 14.dp, vertical = 9.dp),

@@ -1,49 +1,24 @@
 package de.mm20.launcher2.globalactions
 
-import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.content.Context
+import android.util.Log
 
+/** Opens Android's own panels. Works without any permission the user has to give. */
 class GlobalActionsService(private val context: Context) {
-    fun openNotificationDrawer() {
+    fun openNotificationDrawer() = expand("expandNotificationsPanel")
+
+    fun openQuickSettings() = expand("expandSettingsPanel")
+
+    @SuppressLint("WrongConstant")
+    private fun expand(panel: String) {
         try {
-            expandNotificationPanel()
-        } catch (e: Exception) {
-            LauncherAccessibilityService.getInstance()?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            val statusBar = context.getSystemService("statusbar")
+            Class.forName("android.app.StatusBarManager").getMethod(panel).invoke(statusBar)
+        } catch (e: ReflectiveOperationException) {
+            Log.e("GlobalActions", "Panel could not be opened", e)
+        } catch (e: SecurityException) {
+            Log.e("GlobalActions", "Panel could not be opened", e)
         }
     }
-
-    fun lockScreen() {
-        LauncherAccessibilityService.getInstance()?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
-    }
-
-    fun openQuickSettings() {
-        try {
-            expandQuickSettings()
-        } catch (e: Exception) {
-            LauncherAccessibilityService.getInstance()?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
-        }
-    }
-
-    fun openPowerDialog() {
-        LauncherAccessibilityService.getInstance()?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
-    }
-
-    fun openRecents() {
-        LauncherAccessibilityService.getInstance()?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
-    }
-
-    private fun expandNotificationPanel() {
-        val statusBarService = context.getSystemService("statusbar")
-        val statusBarManager = Class.forName("android.app.StatusBarManager")
-        val method = statusBarManager.getMethod("expandNotificationsPanel")
-        method.invoke(statusBarService)
-    }
-
-    private fun expandQuickSettings() {
-        val statusBarService = context.getSystemService("statusbar")
-        val statusBarManager = Class.forName("android.app.StatusBarManager")
-        val method = statusBarManager.getMethod("expandSettingsPanel")
-        method.invoke(statusBarService)
-    }
-
 }

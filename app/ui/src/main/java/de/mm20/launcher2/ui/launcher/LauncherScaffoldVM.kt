@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher
 
+import de.mm20.launcher2.ui.launcher.scaffold.Gesture
+import de.mm20.launcher2.preferences.WidgetScreenTarget
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -66,9 +68,6 @@ class LauncherScaffoldVM : ViewModel(), KoinComponent {
         .map { it != ScreenOrientation.Auto }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
 
-    val widgetsOnHomeScreen = uiSettings.homeScreenWidgets
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
-
     val autoFocusSearch = uiSettings.openKeyboardOnSearch
 
     val wallpaperBlur = uiSettings.blurWallpaper
@@ -77,8 +76,6 @@ class LauncherScaffoldVM : ViewModel(), KoinComponent {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), 32)
 
 
-    val fillClockHeight = uiSettings.clockFillScreen
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), true)
     val searchBarColor = uiSettings.searchBarColor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SearchBarColors.Auto)
     val searchBarStyle = uiSettings.searchBarStyle
@@ -146,3 +143,11 @@ data class GestureState(
     val homeButtonApp: SavableSearchable? = null,
 )
 
+/**
+ * What [action] means now that the clock and the default widgets are page 1. Opening them by swiping
+ * up, as it was before there were pages, and in old backups, opens the app list instead.
+ */
+internal fun GestureAction?.withHomePages(gesture: Gesture): GestureAction? =
+    if (this !is GestureAction.Widgets || target != WidgetScreenTarget.Default) this
+    else if (gesture == Gesture.SwipeUp) GestureAction.Search
+    else null

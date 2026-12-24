@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.scaffold.components
 
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -88,7 +90,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
 
         if (fillHeight == null) return
 
-        val topPadding by animateDpAsState(if (editMode) 80.dp else 0.dp)
+        val topPadding = animateDpAsState(if (editMode) 80.dp else 0.dp)
         val previousScroll = remember { mutableIntStateOf(scrollState.value) }
 
         LaunchedEffect(
@@ -130,20 +132,19 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             },
             // The lyrics page has no search bar: it slides away with the swipe
             onLyricsShown = { state.homeSearchBarPush = it },
-            onDragFromAppList = {
-                scope.launch {
-                    state.navigateBack()
-                    // Closing the app list shows the search bar again, which would cover Remove
-                    state.lock(hideSearchBar = true)
-                }
-            },
+            onDragFromAppList = { state.navigateBack(fast = true) },
         ) { cutOff ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState, enabled = !state.isDragged)
                 .padding(horizontal = 8.dp)
-                .padding(top = topPadding)
+                // Read while arranging: only moves what is there, without building it again
+                .layout { measurable, constraints ->
+                    val top = topPadding.value.roundToPx()
+                    val placeable = measurable.measure(constraints.offset(vertical = -top))
+                    layout(placeable.width, placeable.height + top) { placeable.place(0, top) }
+                }
                 .padding(
                     top = insets.calculateTopPadding(),
                     start = insets.calculateStartPadding(LayoutDirection.Ltr),

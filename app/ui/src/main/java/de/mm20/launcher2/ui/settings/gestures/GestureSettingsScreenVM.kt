@@ -29,13 +29,9 @@ import org.koin.core.component.inject
 internal class GestureSettingsScreenVM : ViewModel(), KoinComponent {
     private val gestureSettings: GestureSettings by inject()
     private val uiSettings: UiSettings by inject()
-    private val permissionsManager: PermissionsManager by inject()
     private val searchableRepository: SavableSearchableRepository by inject()
     private val iconService: IconService by inject()
     private val widgetRepository: WidgetRepository by inject()
-
-    val hasPermission = permissionsManager.hasPermission(PermissionGroup.Accessibility)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     val swipeDown = gestureSettings.swipeDown
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
@@ -105,11 +101,11 @@ internal class GestureSettingsScreenVM : ViewModel(), KoinComponent {
     }
 
     val widgetOptions: Flow<List<WidgetPageOption>> =
-        combine(uiSettings.homeScreenWidgets, gestureSettings) { home, gestures ->
+        gestureSettings.map {
             val options = mutableListOf<WidgetPageOption>()
             for (target in WidgetScreenTarget.entries) {
-                // Never offer the default screen as an option when widgets on home is enabled
-                if (home && target == WidgetScreenTarget.Default) continue
+                // The default screen is page 1
+                if (target == WidgetScreenTarget.Default) continue
                 val widgets = widgetRepository.get(
                     parent = target.id,
                 ).first()
@@ -124,9 +120,6 @@ internal class GestureSettingsScreenVM : ViewModel(), KoinComponent {
         }
 
 
-    fun requestPermission(context: AppCompatActivity) {
-        permissionsManager.requestPermission(context, PermissionGroup.Accessibility)
-    }
 
     fun getIcon(searchable: SavableSearchable?, size: Int): Flow<LauncherIcon?> {
         if (searchable == null) return emptyFlow()

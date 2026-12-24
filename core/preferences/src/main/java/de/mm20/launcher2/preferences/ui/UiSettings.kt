@@ -208,11 +208,6 @@ class UiSettings internal constructor(
         }
     }
 
-    val clockFillScreen
-        get() = launcherDataStore.data.map {
-            it.homeScreenWidgets
-        }.distinctUntilChanged()
-
     val searchBarStyle
         get() = launcherDataStore.data.map {
             it.searchBarStyle
@@ -355,17 +350,6 @@ class UiSettings internal constructor(
     fun setDockRows(rows: Int) {
         launcherDataStore.update {
             it.copy(homeScreenDockRows = rows)
-        }
-    }
-
-    val homeScreenWidgets
-        get() = launcherDataStore.data.map {
-            it.homeScreenWidgets
-        }.distinctUntilChanged()
-
-    fun setHomeScreenWidgets(widgets: Boolean) {
-        launcherDataStore.update {
-            it.copy(homeScreenWidgets = widgets)
         }
     }
 
