@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.player
 
+import de.mm20.launcher2.ui.glass.GlassStyle
 import kotlin.math.roundToInt
 import androidx.compose.ui.layout.layout
 import android.os.Build
@@ -205,7 +206,8 @@ private fun LyricsLine(
         tween(500), label = "blur",
     )
     val alignEnd = line.isSecondSinger && !centered
-    val glowStrength = LocalLyricsStyle.current.glow
+    // A glow is a blur, calculated again in each frame
+    val glowStrength = if (GlassStyle.isLight) 0f else LocalLyricsStyle.current.glow
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -428,6 +430,7 @@ private fun InterludeDots(
  * word glow, instead of every refresh of the screen.
  */
 internal suspend fun followFrame() {
-    kotlinx.coroutines.delay(24)
+    // Slow phones get 20, and time for everything else
+    kotlinx.coroutines.delay(if (GlassStyle.isLight) 44 else 24)
     androidx.compose.runtime.withFrameNanos { }
 }

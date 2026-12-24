@@ -1,5 +1,8 @@
 package de.mm20.launcher2.ui.launcher.search
 
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +97,20 @@ class SearchVM : ViewModel(), KoinComponent {
         search("")
     }
 
+    /** Kept while the launcher is used, so that the database is not asked again for each letter typed */
+    private val hiddenKeys = searchableRepository.getKeys(maxVisibility = VisibilityLevel.Hidden)
+        .map { it.toSet() }
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
+    /** How much each app is used */
+    private val weights = searchService.getAllApps()
+        .flatMapLatest { all ->
+            searchableRepository.getWeights(
+                (all.standardProfileApps + all.workProfileApps + all.privateSpaceApps).map { it.key }.distinct()
+            )
+        }
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
     private var searchJob: Job? = null
     fun search(query: String, forceRestart: Boolean = false) {
         if (searchQuery.value == query && !forceRestart) return
@@ -145,7 +162,7 @@ class SearchVM : ViewModel(), KoinComponent {
 
             } else {
                 searchService.search(query)
-                    .combine(searchableRepository.getKeys(maxVisibility = VisibilityLevel.Hidden)) { results, hidden ->
+                    .combine(hiddenKeys) { results, hidden ->
                         results.apps.orEmpty().filterNot { it.key in hidden }
                     }
                     // Skip results that are already outdated
@@ -166,7 +183,7 @@ class SearchVM : ViewModel(), KoinComponent {
 
     private suspend fun <T : SavableSearchable> List<T>.applyRanking(query: String): List<T> {
         if (size <= 1) return this
-        val weights = searchableRepository.getWeights(map { it.key }).first()
+        val weights = weights.first()
         return map { item ->
             val score = if (item.score.isUnspecified) {
                 ResultScore.from(

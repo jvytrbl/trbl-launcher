@@ -1,5 +1,8 @@
 package de.mm20.launcher2.ui.launcher.player
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import de.mm20.launcher2.ui.glass.GlassStyle
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.graphics.Brush
@@ -151,24 +154,34 @@ internal fun LyricsHomeContent(
                 .fillMaxSize()
                 .background(Color(0xFF17171B))
         ) {
-            AmbientBackground(albumArt, isMoving = active && playing, motion = LocalLyricsStyle.current.motion)
-
-            // The cover's colour glows softly behind the current line
+            // Without movement it is kept as one picture, under the lyrics that do move
             Box(
                 Modifier
                     .fillMaxSize()
-                    .drawBehind {
-                        val color = glow ?: return@drawBehind
-                        drawRect(
-                            Brush.radialGradient(
-                                0f to color.copy(alpha = 0.34f),
-                                0.5f to color.copy(alpha = 0.13f),
-                                1f to color.copy(alpha = 0f),
-                                radius = size.width * 0.62f,
-                            )
-                        )
+                    .graphicsLayer {
+                        compositingStrategy =
+                            if (GlassStyle.isLight && active) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                     }
-            )
+            ) {
+                AmbientBackground(albumArt, isMoving = active && playing, motion = LocalLyricsStyle.current.motion)
+
+                // The cover's colour glows softly behind the current line
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            val color = glow ?: return@drawBehind
+                            drawRect(
+                                Brush.radialGradient(
+                                    0f to color.copy(alpha = 0.34f),
+                                    0.5f to color.copy(alpha = 0.13f),
+                                    1f to color.copy(alpha = 0f),
+                                    radius = size.width * 0.62f,
+                                )
+                            )
+                        }
+                )
+            }
 
             Text(
                 text = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" · "),

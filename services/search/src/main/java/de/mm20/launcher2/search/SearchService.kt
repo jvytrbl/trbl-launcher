@@ -1,5 +1,10 @@
 package de.mm20.launcher2.search
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import android.util.Log
 import de.mm20.launcher2.data.customattrs.CustomAttributesRepository
 import de.mm20.launcher2.data.customattrs.utils.withCustomLabels
@@ -32,13 +37,26 @@ internal class SearchServiceImpl(
     private val profileManager: ProfileManager,
 ) : SearchService {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** The names given to apps, by key. Kept, so that they are not read again for each letter typed. */
+    private val customLabels = appRepository.search("", false)
+        .flatMapLatest { customAttributesRepository.getCustomLabels(it) }
+        .map { labels -> labels.associate { it.key to it.label } }
+        .shareIn(scope, SharingStarted.WhileSubscribed(60_000), replay = 1)
+
     /** Only apps, by their name, or the name or tag given to them */
     override fun search(query: String): Flow<SearchResults> {
         val renamed = customAttributesRepository.search(query)
             .map { items -> items.filterIsInstance<Application>() }
-        return appRepository.search(query, false)
-            .combine(renamed) { apps, more -> (apps + more).distinctBy { it.key } }
-            .withCustomLabels(customAttributesRepository)
+            // Hardly anybody has any, so the other results do not wait for the database
+            .onStart { emit(emptyList()) }
+        return combine(appRepository.search(query, false), renamed, customLabels) { apps, more, labels ->
+            (apps + more).distinctBy { it.key }.map { app ->
+                labels[app.key]?.let { app.overrideLabel(it) as Application } ?: app
+            }
+        }
+            .distinctUntilChanged()
             .map { SearchResults(it) }
     }
 

@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.ui.glass.GlassStyle
 import de.mm20.launcher2.widgets.NotesWidget
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TransformOrigin
@@ -300,17 +301,10 @@ internal fun HomePages(
     val lead = if (hasMusic) 1 else 0
     val currentLead by rememberUpdatedState(lead)
     val pager = rememberPagerState { lead + 1 + layout.pages.size }
-    fun current() = pager.currentPage - currentLead
-    // When the lyrics page comes or goes, the page shown stays the same
+    // How many pages before page 1 the pager has already been moved for
     var appliedLead by remember { mutableIntStateOf(0) }
-    LaunchedEffect(lead) {
-        val delta = lead - appliedLead
-        if (delta == 0) return@LaunchedEffect
-        // The pager knows of the new page from the next frame on
-        withFrameNanos { }
-        pager.scrollToPage((pager.currentPage + delta).coerceAtLeast(0))
-        appliedLead = lead
-    }
+    fun current() = pager.currentPage - appliedLead
+    KeepPageEffect(pager, lead, appliedLead) { appliedLead = it }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -653,6 +647,8 @@ internal fun HomePages(
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = keptPages,
             userScrollEnabled = !drag.isActive,
+            // The same page is kept when the lyrics page comes before it, not built again
+            key = { it - lead },
         ) { physical ->
             val page = physical - lead
             if (page < 0) {
@@ -688,6 +684,12 @@ internal fun HomePages(
                     LocalWobble provides rememberWobble(seen && pageEditMode && !pickWidget),
                     LocalIsRearranging provides isRearranging,
                 ) {
+                    // Slow phones draw a page once and move it as a picture, not each icon, ring and
+                    // name for every frame of a swipe. While icons wobble that would be of no use.
+                    Box(Modifier.graphicsLayer {
+                        compositingStrategy = if (GlassStyle.isLight && seen && !editMode && !drag.isActive)
+                            CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    }) {
                     AppPage(
                         page = page - 1,
                         layout = layout,
@@ -700,6 +702,7 @@ internal fun HomePages(
                         topPadding = insets.calculateTopPadding() + 16.dp,
                         bottomPadding = reserved + if (hasMusic) MiniBarSpace else 0.dp,
                     )
+                    }
                 }
             }
         }
@@ -912,6 +915,22 @@ private fun PageEdge(left: Boolean, active: Boolean, adds: Boolean = false) {
             tint = Color.White,
             modifier = Modifier.size(22.dp),
         )
+    }
+}
+
+/** Keeps the page that is shown when the lyrics page comes or goes: [lead] pages come before page 1 */
+@Composable
+internal fun KeepPageEffect(pager: PagerState, lead: Int, appliedLead: Int, onApplied: (Int) -> Unit) {
+    SideEffect {
+        val delta = lead - appliedLead
+        if (delta == 0) return@SideEffect
+        // Before the pages are arranged for this frame: later, the lyrics page would be seen for a
+        // moment when the first song begins
+        pager.requestScrollToPage(
+            (pager.currentPage + delta).coerceAtLeast(0),
+            if (pager.currentPage + delta < 0) 0f else pager.currentPageOffsetFraction,
+        )
+        onApplied(lead)
     }
 }
 
