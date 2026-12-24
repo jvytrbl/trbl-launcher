@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.glass
 
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Paint
@@ -118,7 +120,7 @@ private class GlassNode(
             val cornerRadius = (shape as? CornerBasedShape)?.topStart?.toPx(size, this) ?: 0f
             val glassTint = GlassStyle.tinted(tint.copy(alpha = TintAlpha))
             // Software canvases throw when they are asked to draw a runtime shader
-            val lens = if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) lens() else null
+            val lens = if (!GlassStyle.isLight && drawContext.canvas.nativeCanvas.isHardwareAccelerated) lens() else null
             if (lens != null && isAtLeastApiLevel(33)) {
                 lens.update(
                     size = size,
@@ -155,21 +157,24 @@ private class GlassNode(
         }
     }
 
-    /** Blur, tint and edge light without the lens effect, which needs Android 13 */
+    /** Blur, tint and edge light without the lens effect, for slow phones and before Android 13 */
     private fun ContentDrawScope.drawFlatGlass(glassTint: Color, cornerRadius: Float) {
         val image = wallpaper.blurred.asImageBitmap()
         val cover = CoverTransform(image.width, image.height, rootSize)
+        val smoke = flatSmoke(
+            tint = glassTint,
+            shade = GlassStyle.smoked(FlatShadeAlpha),
+            dark = tint.luminance() < 0.5f,
+            dim = if (dim) WallpaperDimAlpha else 0f,
+        )
         withTransform({
             scale(1f / scale, 1f / scale, Offset.Zero)
             translate(cover.offset.x - origin.x, cover.offset.y - origin.y)
             scale(cover.scale, cover.scale, Offset.Zero)
         }) {
-            drawImage(image, Offset.Zero, alpha = alpha)
+            // All colours in one go: layers over each other are what slow graphics chips are bad at
+            drawImage(image, Offset.Zero, alpha = alpha, colorFilter = ColorFilter.colorMatrix(smoke))
         }
-        if (dim) drawRect(Color.Black.copy(alpha = WallpaperDimAlpha), alpha = alpha)
-        val shade = if (tint.luminance() < 0.5f) Color.Black else Color.White
-        drawRect(shade.copy(alpha = GlassStyle.smoked(FlatShadeAlpha)), alpha = alpha)
-        drawRect(glassTint, alpha = alpha)
         drawRoundRect(
             brush = Brush.linearGradient(
                 0f to Color.White.copy(alpha = EdgeLightAlpha),
@@ -287,3 +292,17 @@ half4 main(float2 position) {
     return half4(half3(color * alpha), alpha);
 }
 """
+
+/** The colours of the smoke as one calculation: livelier, darker by [dim] and [shade], then [tint] over it */
+internal fun flatSmoke(tint: Color, shade: Float, dark: Boolean, dim: Float): ColorMatrix {
+    val keep = (1f - dim) * (1f - shade) * (1f - tint.alpha)
+    val shadeColor = if (dark) 0f else 1f
+    val lively = ColorMatrix().apply { setToSaturation(1.3f) }
+    fun added(channel: Float) = (shadeColor * shade * (1f - tint.alpha) + channel * tint.alpha) * 255f
+    val add = floatArrayOf(added(tint.red), added(tint.green), added(tint.blue))
+    for (row in 0..2) {
+        for (column in 0..2) lively[row, column] *= keep
+        lively[row, 4] = add[row]
+    }
+    return lively
+}

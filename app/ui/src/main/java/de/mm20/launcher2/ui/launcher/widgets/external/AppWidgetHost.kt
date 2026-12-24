@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.widgets.external
 
+import androidx.compose.ui.unit.IntSize
 import de.mm20.launcher2.ui.base.WidgetHostView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -85,7 +86,8 @@ fun AppWidgetHost(
                 // change, so a small look comes first: a full one takes long enough to be felt.
                 ((view as? WidgetHostView)?.updates ?: flowOf(0)).collectLatest {
                     delay(if (widgetId in knownCards) 700L else 400L)
-                    if (widgetId in knownCards) {
+                    // With another size, its card is somewhere else
+                    if (widgetId in knownCards && cardSizes[widgetId] == IntSize(view.width, view.height)) {
                         val known = knownCards[widgetId]
                         val recent = SystemClock.elapsedRealtime() - (lookedAt[widgetId] ?: 0L) < 60_000
                         if (if (known != null) hasCard(view, known) else recent) return@collectLatest
@@ -94,6 +96,7 @@ fun AppWidgetHost(
                         delay(wait)
                         card = findSmokeCard(view)
                         knownCards[widgetId] = card
+                        cardSizes[widgetId] = IntSize(view.width, view.height)
                         lookedAt[widgetId] = SystemClock.elapsedRealtime()
                     }
                 }
@@ -165,6 +168,9 @@ fun AppWidgetHost(
 
 /** Where the cards of the widgets were last found, so that the glass is there at once next time */
 private val knownCards = mutableMapOf<Int, SmokeCard?>()
+
+/** How large the widgets were then */
+private val cardSizes = mutableMapOf<Int, IntSize>()
 
 /** When each widget was last looked at closely */
 private val lookedAt = mutableMapOf<Int, Long>()

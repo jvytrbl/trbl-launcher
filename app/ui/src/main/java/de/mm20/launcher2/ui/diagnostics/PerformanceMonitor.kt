@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.diagnostics
 
+import de.mm20.launcher2.ui.glass.GlassStyle
 import android.os.Looper
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityManager
@@ -123,6 +124,9 @@ object PerformanceMonitor {
 
     private val slowest = mutableListOf<SlowFrame>()
 
+    /** For each screen, how long the parts of its frames took in total, and the number of frames */
+    private val partsByScene = linkedMapOf<String, Pair<LongArray, IntArray>>()
+
     /** Keeps the slowest frames only */
     internal fun addSlowFrame(frame: SlowFrame) {
         slowest += frame
@@ -218,6 +222,7 @@ object PerformanceMonitor {
             metrics.getMetric(FrameMetrics.DEADLINE).takeIf { it > 0 } ?: frameBudgetNanos
         } else frameBudgetNanos
         val now = SystemClock.elapsedRealtime()
+        if (Build.VERSION.SDK_INT >= 33) GlassStyle.onFrame(metrics.getMetric(FrameMetrics.GPU_DURATION))
         synchronized(lock) {
             // Frames soon after a key press count as typing
             val name = fixedScenes[System.identityHashCode(window)]
@@ -229,6 +234,16 @@ object PerformanceMonitor {
                 untouchedByScene[name] = (untouchedByScene[name] ?: 0) + 1
             }
             if (nanos > budget * 3 / 2) minute(now).slow++
+            val (sums, counted) = partsByScene.getOrPut(name) { LongArray(frameParts.size + 1) to IntArray(2) }
+            frameParts.forEachIndexed { i, (_, id) -> sums[i] += metrics.getMetric(id) }
+            counted[0]++
+            if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION).let {
+                // Phones report nonsense for some frames
+                if (it in 1..500_000_000L) {
+                    sums[frameParts.size] += it
+                    counted[1]++
+                }
+            }
             if (nanos > 30_000_000L) {
                 val parts = frameParts.map { (part, id) -> part to metrics.getMetric(id) }
                 // Only from Android 12 on
@@ -345,6 +360,7 @@ object PerformanceMonitor {
             startCpu = Process.getElapsedCpuTime()
             scenes.clear()
             slowest.clear()
+            partsByScene.clear()
             stuckAt.clear()
             untouchedByScene.clear()
             minutes.clear()
@@ -460,6 +476,8 @@ object PerformanceMonitor {
             val minutesRunning = (now - startedAt) / 60_000
             val cpu = Process.getElapsedCpuTime() - startCpu
             appendLine("## Launcher")
+        appendLine("- Glass: ${if (GlassStyle.isLight) "light" else "full"}${if (GlassStyle.isLightAutomatic) ", turned on by itself" else ""}")
+        appendLine("- Graphics chip per frame: ${GlassStyle.graphicsMillis?.let { String.format(Locale.US, "%.1f ms", it) } ?: "not measured yet"}")
         appendLine("- Code prepared ahead: ${preparedCode(context)}")
         appendLine("- Memory now: ${memoryBreakdown()}")
         appendLine("- Memory while in other apps: ${memoryAway ?: "not measured yet"}")
@@ -485,6 +503,17 @@ object PerformanceMonitor {
                     "| $name | ${s.frames} | ${String.format(Locale.US, "%.1f%%", slowPct)} | ${s.frozen} | " +
                         "${ms(s.percentile(0.5))} | ${ms(s.percentile(0.9))} | ${ms(s.percentile(0.99))} | ${ms(s.worst)} |"
                 )
+            }
+            appendLine()
+            appendLine("## Where the time goes (average for each frame, in ms)")
+            appendLine("| Screen | " + frameParts.joinToString(" | ") { it.first } + " | graphics chip |")
+            appendLine("|---|" + "---|".repeat(frameParts.size + 1))
+            for ((name, value) in partsByScene) {
+                val (sums, counted) = value
+                appendLine("| $name | " + sums.indices.joinToString(" | ") {
+                    val frames = if (it == frameParts.size) counted[1] else counted[0]
+                    if (frames == 0) "?" else String.format(Locale.US, "%.1f", sums[it] / 1e6 / frames)
+                } + " |")
             }
             appendLine()
             appendLine("## Slowest frames")

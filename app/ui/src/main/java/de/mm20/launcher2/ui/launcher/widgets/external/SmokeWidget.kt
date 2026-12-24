@@ -122,11 +122,27 @@ internal fun hasCard(view: View, card: SmokeCard): Boolean {
         view.draw(Canvas(bitmap).apply { scale(scale, scale) })
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        val same = pixels.count {
-            Color.alpha(it) > 200 && abs(Color.red(it) - Color.red(card.color)) < 5 &&
+        var left = width
+        var top = height
+        var right = 0
+        var bottom = 0
+        var same = 0
+        pixels.forEachIndexed { i, it ->
+            val isCard = Color.alpha(it) > 200 && abs(Color.red(it) - Color.red(card.color)) < 5 &&
                     abs(Color.green(it) - Color.green(card.color)) < 5 && abs(Color.blue(it) - Color.blue(card.color)) < 5
+            if (!isCard) return@forEachIndexed
+            same++
+            left = min(left, i % width)
+            right = max(right, i % width + 1)
+            top = min(top, i / width)
+            bottom = max(bottom, i / width + 1)
         }
-        same > card.bounds.width() * scale * card.bounds.height() * scale * 0.1f
+        // It must not have grown out of its place, as far as that can be seen in such a small
+        // picture. A side that is not reached says nothing: a photo may cover it.
+        val spare = 2.5f
+        left >= card.bounds.left * scale - spare && top >= card.bounds.top * scale - spare &&
+                right <= card.bounds.right * scale + spare && bottom <= card.bounds.bottom * scale + spare &&
+                same > card.bounds.width() * scale * card.bounds.height() * scale * 0.1f
     } catch (_: Exception) {
         // Some pictures cannot be drawn this way
         true

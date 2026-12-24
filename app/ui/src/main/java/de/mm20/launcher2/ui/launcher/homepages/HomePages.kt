@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.widgets.NotesWidget
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onPlaced
@@ -1095,7 +1096,14 @@ private fun PageWidget(
             val sized = if (widget is AppWidget) {
                 widget.copy(config = widget.config.copy(height = (height - 12.dp).value.toInt(), width = (width - 12.dp).value.toInt()))
             } else widget
-            Box(Modifier.fillMaxSize().clip(shape)) {
+            Box(
+                Modifier.fillMaxSize().clip(shape),
+                // Lists begin at the top; the others would leave a gap below them only
+                contentAlignment = when (widget) {
+                    is AppWidget, is CalendarWidget, is AppsWidget, is NotesWidget -> Alignment.TopCenter
+                    else -> Alignment.Center
+                },
+            ) {
                 WidgetItem(
                     widget = sized,
                     modifier = Modifier.fillMaxWidth(),

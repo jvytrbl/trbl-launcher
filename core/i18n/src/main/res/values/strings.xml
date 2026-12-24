@@ -1168,6 +1168,9 @@
     <string name="welcome_start">Start</string>
     <string name="welcome_next">Next</string>
     <string name="welcome_later">Later</string>
+    <string name="preference_glass_light">Light glass</string>
+    <string name="preference_glass_light_summary">Smoother on slower phones: same smoke, without the bent edges and the moving lyrics background</string>
+    <string name="preference_glass_light_automatic">Turned on by itself, because this phone needs long to draw the full glass</string>
     <string name="preference_glass_smoke">Smoke</string>
     <string name="preference_glass_blur">Blur</string>
     <string name="preference_glass_tint">Colour tint</string>
