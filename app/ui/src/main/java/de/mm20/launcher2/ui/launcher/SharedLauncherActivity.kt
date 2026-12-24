@@ -501,6 +501,9 @@ abstract class SharedLauncherActivity(
      */
     var pauseOnHome = false
     var isNewIntent = false
+
+    /** True if something else covered the launcher completely since it was paused */
+    var wasStopped = false
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         isNewIntent = true
@@ -553,12 +556,14 @@ abstract class SharedLauncherActivity(
 
     override fun onStop() {
         super.onStop()
+        wasStopped = true
         PerformanceMonitor.onVisibleChanged(false)
     }
 
     override fun onPause() {
         super.onPause()
         isNewIntent = false
+        wasStopped = false
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

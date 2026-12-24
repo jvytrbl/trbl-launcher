@@ -1,6 +1,7 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import de.mm20.launcher2.ui.diagnostics.DrawParts
@@ -500,13 +501,11 @@ internal fun HomePages(
     }
 
     // The home button always leads back to the clock and widgets page
-    LaunchedEffect(Unit) {
-        HomeButtonEvents.presses.collect {
-            if (drag.item != null) return@collect
-            openFolder = null
-            setEditMode(false)
-            pager.animateScrollToPage(currentLead)
-        }
+    HomeButtonEffect(pager, page1 = { currentLead }) {
+        if (drag.item != null) return@HomeButtonEffect false
+        openFolder = null
+        setEditMode(false)
+        true
     }
 
     // An app dragged out of the app list: the list closes and the drag goes on here
@@ -925,6 +924,31 @@ private fun PageEdge(left: Boolean, active: Boolean, adds: Boolean = false) {
             tint = Color.White,
             modifier = Modifier.size(22.dp),
         )
+    }
+}
+
+/** Leads back to [page1] whenever the home button is pressed, if [onPress] agrees */
+@Composable
+internal fun HomeButtonEffect(pager: PagerState, page1: () -> Int, onPress: () -> Boolean) {
+    val currentPage1 by rememberUpdatedState(page1)
+    val currentOnPress by rememberUpdatedState(onPress)
+    LaunchedEffect(pager) {
+        HomeButtonEvents.presses.collectLatest {
+            if (!currentOnPress()) return@collectLatest
+            repeat(3) {
+                try {
+                    pager.animateScrollToPage(currentPage1())
+                    return@collectLatest
+                } catch (e: CancellationException) {
+                    // Something else moved the pages. Only this animation ends: without catching it,
+                    // the home button would not be listened to again until the launcher restarts.
+                    currentCoroutineContext().ensureActive()
+                    withFrameNanos { }
+                    // The finger took over
+                    if (pager.isScrollInProgress) return@collectLatest
+                }
+            }
+        }
     }
 }
 

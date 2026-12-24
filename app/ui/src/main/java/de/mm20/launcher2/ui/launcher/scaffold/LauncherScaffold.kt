@@ -1146,7 +1146,9 @@ internal fun LauncherScaffold(
 
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
-                    if (activity.pauseTime > 0L && System.currentTimeMillis() - activity.pauseTime < 50L && activity.isNewIntent) {
+                    // Home was pressed on the launcher itself: it was paused for a moment, but never
+                    // left the screen. How long that takes depends on how busy the phone is.
+                    if (activity.pauseTime > 0L && activity.isNewIntent && !activity.wasStopped) {
                         if (!state.isLocked) {
                             if (state.currentProgress > 0f) {
                                 state.onPredictiveBackEnd()
