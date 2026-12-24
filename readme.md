@@ -2,65 +2,68 @@
 
 # Orbl
 
-**Orb**it + tr**bl**. A personal Android launcher with home pages, synced lyrics and a calm,
-smoky-glass look, built on top of [Kvaesitso](https://github.com/MM2-0/Kvaesitso).
+**Your home screen, made of smoke and glass.**
 
-Made and tuned for a Google Pixel 7. Runs on Android 8.0 or higher; the full glass effect needs
-Android 13.
+Orbl is an Android launcher that keeps things calm. Your apps, widgets and music sit on dark, softly
+blurred glass, with one quiet icon style for all of them. It is free, open source, and has no ads, no
+tracking and no account.
 
-| Phone status widget | trblwave widget |
-|---|---|
-| ![Battery, storage, memory, connection, screen time and data use on glass cards of several sizes](assets/readme/phone-status.png) | ![The current sound with on, off and Normal buttons](assets/readme/trblwave.png) |
+| Home | Apps | Lyrics |
+|---|---|---|
+| ![Page 1 with an orbit clock, a music card, a phone status card and the calendar on smoky glass](assets/readme/home.png) | ![An app page with white symbols on dark circles, and the dock](assets/readme/apps.png) | ![Lyrics that light up word by word, with a small player below](assets/readme/lyrics.png) |
 
-<sub>Drawn by the app's own code, with example values.</sub>
+<sub>Song, cover and lyrics are examples.</sub>
 
-## Features
+## Why Orbl
 
-### Home
-- **Page 1** for the clock and your widgets, **app pages** with a 4 × 6 grid, and a **dock** for five
-  apps.
-- **Folders** that grow out of their icon. Drop one app on another to make one, tap the name to
-  rename it.
-- **Drag and drop** between cells, pages, folders and the dock, or straight from the app list.
-- **Widgets of any size** on every page. Apps under them move aside.
-- **Smoke mono icons:** white symbols on dark circles, also for apps without a one-colour icon.
+- **One look for everything.** White symbols on dark circles, also for apps that have no such icon.
+  Even widgets of other apps can turn to smoke.
+- **Glass that is yours.** Pick a wallpaper, then set the smoke, the blur and the colour while you
+  watch the glass change.
+- **Nothing in the way.** Hold an app and drag it: to another page, into a folder, onto the dock, or
+  straight out of the app list.
+- **Music at home.** A card, a full-screen player, and lyrics that light up word by word where they
+  are available.
+- **It adapts.** Slower phones get a lighter glass by themselves.
 
-### App list
-- One sheet of smoky glass, grouped by letter. Slide along the letters on the right to jump.
-- Search finds apps, and only apps.
+## What is inside
 
-### Music
-- A glass music card, a mini bar on the app pages, and a full-screen player with colours that flow
-  from the cover.
-- **Synced lyrics**, word by word where available, with their own page left of page 1 while music
-  plays. Text size, font, glow and motion can be changed.
+**Home pages.** A page for the clock and your widgets, as many app pages as you like, folders that
+grow out of their icon, and a dock. Widgets can have any size, and apps move aside for them.
 
-### Glass
-- Cards, dock and app list blur the wallpaper behind them, with a lens effect at the edge.
-- Sliders for **smoke, blur and colour tint**, with a live preview.
-- Other apps' widgets can become smoke glass too. Their pictures keep their colours.
+**App list.** All your apps from A to Z on one sheet of glass. Slide along the letters to jump, or
+type to find an app.
 
-### Widgets of its own
-- **Phone status:** battery, storage, memory, connection, screen time and data use. The larger it
-  is, the more it shows.
-- **trblwave:** on, off and Normal for the
-  [trblwave](https://github.com/jvytrbl/sound-equalizer) equalizer.
+**Music.** Playback controls on the home screen, a player whose colours flow from the cover, and
+synced lyrics with their own page. Text size, font, glow and motion are up to you.
+
+**Phone status.** Battery, storage, memory, connection, screen time and data use in one widget. The
+larger it is, the more it shows.
+
+![Phone status cards in several sizes](assets/readme/phone-status.png)
+
+**trblwave.** On, off and Normal for the [trblwave](https://github.com/jvytrbl/sound-equalizer)
+equalizer, if you use it.
 
 ## Privacy
 
+Your home screen sees a lot, so Orbl asks for little.
+
 - No access to files, contacts, calls or your exact location, and no accessibility service.
-- Calendar, approximate location, notifications and usage access are optional. You are asked, or
-  turn them on yourself, only for the features that need them.
-- Connections are encrypted. To find lyrics, the title, artist, album and length of the song are
-  sent to LRCLIB and Better Lyrics.
-- No ads, no tracking, no account.
+- Calendar, approximate location, notifications and usage access are optional, and only for the
+  features that need them.
+- To find lyrics, the title, artist, album and length of the song are sent to LRCLIB and Better
+  Lyrics. If you use the weather, the place is sent to the weather service, MET Norway unless you
+  choose another one.
+- Connections are encrypted.
 
-## Installation
+## Get Orbl
 
-There is no public download yet. To try Orbl, build it yourself, see below. Then set it as your home
-app: Settings → Apps → Default apps → Home app.
+The first public beta is on its way. Until then you can [build it yourself](#building).
 
-It installs next to Kvaesitso, not over it.
+Orbl needs **Android 8** or newer. The full glass effect needs **Android 13**; older versions get a
+simpler one. Set it as your home app in Android's settings under *Default apps → Home app*, and go
+back the same way at any time.
 
 ## Building
 
