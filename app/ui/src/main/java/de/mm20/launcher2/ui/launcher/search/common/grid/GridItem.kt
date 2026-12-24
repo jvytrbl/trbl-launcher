@@ -1,5 +1,9 @@
 package de.mm20.launcher2.ui.launcher.search.common.grid
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
@@ -109,6 +113,10 @@ fun GridItem(
 
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val dragThreshold = 24.dp.toPixels()
+    // The menu takes a moment to build, just when a drag has to begin: it waits for a finger that stays
+    var openingMenu by remember(item.key) { mutableStateOf<Job?>(null) }
+    val stillThreshold = 6.dp.toPixels()
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = modifier
@@ -123,7 +131,10 @@ fun GridItem(
                 },
                 onLongClick = {
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                    showPopup = true
+                    openingMenu = scope.launch {
+                        delay(160)
+                        showPopup = true
+                    }
                 },
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -141,6 +152,7 @@ fun GridItem(
                             val position = coordinates?.takeIf { it.isAttached }
                                 ?.localToWindow(change.position) ?: return@detectDragGesturesAfterLongPress
                             moved += amount.getDistance()
+                            if (moved > stillThreshold) openingMenu?.cancel()
                             // From here on, the activity follows the finger
                             if (!dragging && moved > dragThreshold) {
                                 dragging = true

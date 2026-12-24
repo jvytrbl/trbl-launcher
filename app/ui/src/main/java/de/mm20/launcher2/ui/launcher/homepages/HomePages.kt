@@ -1,5 +1,9 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import kotlin.math.sin
+import kotlin.math.PI
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.runtime.staticCompositionLocalOf
 import de.mm20.launcher2.ui.component.fadeBottom
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -481,7 +485,8 @@ internal fun HomePages(
                 is HomeDragBus.Event.Start -> {
                     if (currentApps[event.key] == null) return@collect
                     currentOnDragFromAppList()
-                    if (current() <= 0) scope.launch { pager.animateScrollToPage(currentLead + 1) }
+                    // At once: the app list still covers it
+                    if (current() <= 0) scope.launch { pager.scrollToPage(currentLead + 1) }
                     val position = geometry.fromWindow(event.position) ?: return@collect
                     startDrag(HomeItem.App(event.key), DragSource.AppList(event.key), position)
                 }
@@ -629,17 +634,26 @@ internal fun HomePages(
                 val seen by remember(physical) {
                     derivedStateOf { abs(pager.currentPage + pager.currentPageOffsetFraction - physical) < 1f }
                 }
-                CompositionLocalProvider(LocalWobble provides (seen && !pickWidget)) {
+                // The pages beside this one follow a moment later, not all in the same frame
+                var pageEditMode by remember { mutableStateOf(editMode) }
+                LaunchedEffect(editMode, seen) {
+                    if (!seen) delay(250L + 120L * (physical % 3))
+                    pageEditMode = editMode
+                }
+                CompositionLocalProvider(
+                    LocalWobble provides (seen && !pickWidget),
+                    LocalWobbleTime provides wobbleTime(seen && editMode),
+                ) {
                     AppPage(
                         page = page - 1,
                         layout = layout,
                         apps = apps,
-                        editMode = editMode,
+                        editMode = pageEditMode,
                         drag = drag,
                         geometry = geometry,
                         onOpenFolder = { openFolder = it },
                         widgets = widgets,
-                        topPadding = insets.calculateTopPadding() + if (editMode) 56.dp else 16.dp,
+                        topPadding = insets.calculateTopPadding() + if (pageEditMode) 56.dp else 16.dp,
                         bottomPadding = reserved + if (hasMusic) MiniBarSpace else 0.dp,
                     )
                 }
@@ -689,7 +703,7 @@ internal fun HomePages(
             }
             Spacer(Modifier.height(8.dp))
             Box(Modifier.graphicsLayer { alpha = dockShown(current(), pager.currentPageOffsetFraction) }) {
-                CompositionLocalProvider(LocalWobble provides !pickWidget) {
+                CompositionLocalProvider(LocalWobble provides !pickWidget, LocalWobbleTime provides wobbleTime(editMode)) {
                     Dock(layout, apps, editMode, drag, geometry, onOpenFolder = { openFolder = it })
                 }
             }
@@ -923,11 +937,14 @@ private fun AppPage(
 ) {
     val homePage = layout.pages.getOrNull(page) ?: return
     val cells = homePage.cells
-    val top by animateDpAsState(topPadding, label = "top")
+    val top = animateDpAsState(topPadding, label = "top")
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .padding(top = top, bottom = bottomPadding, start = 10.dp, end = 10.dp)
+            // The page has its new size at once and only slides there. Read while placing: read
+            // here, every icon would be built again for each frame of the way.
+            .offset { IntOffset(0, (top.value - topPadding).roundToPx()) }
+            .padding(top = topPadding, bottom = bottomPadding, start = 10.dp, end = 10.dp)
     ) {
         val cellWidth = maxWidth / HomeColumns
         // Rows share the height down to the dots (or the music bar), so no empty band is left
@@ -944,11 +961,10 @@ private fun AppPage(
                         }
                         Cell(
                             slot = slot,
-                            item = cells.getOrNull(index).takeIf { !drag.hides(slot) },
+                            storedItem = cells.getOrNull(index),
+                            drag = drag,
                             apps = apps,
                             editMode = editMode,
-                            highlighted = drag.hoverSlot == slot,
-                            joining = drag.hoverSlot == slot && cells.getOrNull(index) != null,
                             geometry = geometry,
                             onOpenFolder = onOpenFolder,
                             modifier = Modifier.size(cellWidth, cellHeight),
@@ -1098,16 +1114,21 @@ private fun defaultWidgetSize(widget: Widget, cell: DpSize): Pair<Int, Int> = wh
 @Composable
 private fun Cell(
     slot: HomeSlot,
-    item: HomeItem?,
+    /** What is stored here, also while it is being dragged away */
+    storedItem: HomeItem?,
+    drag: DragState,
     apps: Map<String, Application>,
     editMode: Boolean,
-    highlighted: Boolean,
-    joining: Boolean,
     geometry: Geometry,
     onOpenFolder: (HomeSlot) -> Unit,
     modifier: Modifier,
     showLabel: Boolean = true,
 ) {
+    // Each cell looks for itself: only those that change are drawn anew while the finger moves
+    val hidden by remember(slot, drag) { derivedStateOf { drag.hides(slot) } }
+    val highlighted by remember(slot, drag) { derivedStateOf { drag.hoverSlot == slot } }
+    val joining = highlighted && storedItem != null
+    val item = storedItem.takeIf { !hidden }
     val iconSize = homeIconSize()
     Box(
         modifier.onGloballyPositioned { c -> geometry.place(c)?.let { geometry.slots[slot] = it } },
@@ -1145,17 +1166,34 @@ private fun Cell(
 /** Whether icons wobble while rearranging: not on pages that are not shown, or behind a sheet */
 private val LocalWobble = compositionLocalOf { true }
 
+/** Runs from 0 to 1 all the time while rearranging, for all icons together */
+private val LocalWobbleTime = staticCompositionLocalOf<State<Float>?> { null }
+
+@Composable
+private fun wobbleTime(on: Boolean): State<Float>? {
+    if (!on) return null
+    return rememberInfiniteTransition(label = "wobble").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(WobbleMillis, easing = LinearEasing)),
+        label = "time",
+    )
+}
+
+private const val WobbleMillis = 6000
+
+/** The angle of an icon at [time]. The icons differ a little, and all are where they began when it starts again. */
+internal fun wobbleAngle(time: Float, seed: Int): Float {
+    val swings = 10 + seed.mod(4)
+    val start = seed.mod(7) / 7f
+    return 1.4f * sin((time * swings + start) * 2f * PI.toFloat())
+}
+
 /** A slight wobble while rearranging, so it is clear that apps can be moved */
 @Composable
 private fun Modifier.wobble(on: Boolean, seed: Int): Modifier {
-    if (!on || !LocalWobble.current) return this
-    val transition = rememberInfiniteTransition(label = "wobble")
-    val angle by transition.animateFloat(
-        initialValue = -1.4f, targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(tween(260 + seed % 4 * 25), RepeatMode.Reverse),
-        label = "angle",
-    )
-    return graphicsLayer { rotationZ = angle }
+    val time = LocalWobbleTime.current
+    if (!on || time == null || !LocalWobble.current) return this
+    return graphicsLayer { rotationZ = wobbleAngle(time.value, seed) }
 }
 
 @Composable
@@ -1414,11 +1452,10 @@ private fun Dock(
             val slot = HomeSlot.Dock(i)
             Cell(
                 slot = slot,
-                item = layout.dock.getOrNull(i).takeIf { !drag.hides(slot) },
+                storedItem = layout.dock.getOrNull(i),
+                drag = drag,
                 apps = apps,
                 editMode = editMode,
-                highlighted = drag.hoverSlot == slot,
-                joining = drag.hoverSlot == slot && layout.dock.getOrNull(i) != null,
                 geometry = geometry,
                 onOpenFolder = onOpenFolder,
                 modifier = Modifier
