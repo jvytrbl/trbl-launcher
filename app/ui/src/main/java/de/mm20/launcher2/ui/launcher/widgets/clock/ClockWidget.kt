@@ -356,7 +356,6 @@ fun ConfigureClockWidgetSheet(
         val color by viewModel.color.collectAsStateWithLifecycle()
         val style by viewModel.clockStyle.collectAsStateWithLifecycle()
         val fillHeight by viewModel.fillHeight.collectAsStateWithLifecycle()
-        val widgetsOnHome by viewModel.widgetsOnHome.collectAsStateWithLifecycle()
         val alignment by viewModel.alignment.collectAsStateWithLifecycle()
         val showSeconds by viewModel.showSeconds.collectAsStateWithLifecycle()
         val monospaced by viewModel.monospaced.collectAsStateWithLifecycle()
@@ -518,11 +517,10 @@ fun ConfigureClockWidgetSheet(
                     SwitchPreference(
                         title = stringResource(R.string.preference_clock_widget_fill_height),
                         icon = R.drawable.fit_page_height_24px,
-                        value = fillHeight == true || widgetsOnHome == false,
+                        value = fillHeight == true,
                         onValueChanged = {
                             viewModel.setFillHeight(it)
                         },
-                        enabled = widgetsOnHome == true,
                     )
                     var showDropdown by remember { mutableStateOf(false) }
                     Preference(

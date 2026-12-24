@@ -63,6 +63,7 @@ data class LauncherSettingsData internal constructor(
 
     val homeScreenDock: Boolean = false,
     val homeScreenDockRows: Int = 1,
+    /** Not used any more: the home pages are always there. Kept to read older settings and backups. */
     val homeScreenWidgets: Boolean = true,
 
     val favoritesEnabled: Boolean = true,

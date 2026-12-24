@@ -101,11 +101,11 @@ internal class GestureSettingsScreenVM : ViewModel(), KoinComponent {
     }
 
     val widgetOptions: Flow<List<WidgetPageOption>> =
-        combine(uiSettings.homeScreenWidgets, gestureSettings) { home, gestures ->
+        gestureSettings.map {
             val options = mutableListOf<WidgetPageOption>()
             for (target in WidgetScreenTarget.entries) {
-                // Never offer the default screen as an option when widgets on home is enabled
-                if (home && target == WidgetScreenTarget.Default) continue
+                // The default screen is page 1
+                if (target == WidgetScreenTarget.Default) continue
                 val widgets = widgetRepository.get(
                     parent = target.id,
                 ).first()

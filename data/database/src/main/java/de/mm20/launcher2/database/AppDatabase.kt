@@ -144,8 +144,8 @@ abstract class AppDatabase : RoomDatabase() {
 
                             connection.prepare(
                                 "INSERT INTO Widget (`type`, `position`, `id`, `parentId`) VALUES " +
-                                        "('weather', 0, ?, ?)," +
-                                        "('music', 1, ?, ?)," +
+                                        "('music', 0, ?, ?)," +
+                                        "('phone_status', 1, ?, ?)," +
                                         "('calendar', 2, ?, ?);"
                             ).use {
                                 it.bindBlob(1, UUID.randomUUID().toBytes())

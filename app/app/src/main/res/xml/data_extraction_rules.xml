@@ -1,37 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <include
-            domain="file"
-            path="./datastore/" />
-        <include
-            domain="database"
-            path="." />
-        <include
-            domain="sharedpref"
-            path="." />
-        <exclude
-            domain="sharedpref"
-            path="nextcloud.xml" />
-        <exclude
-            domain="sharedpref"
-            path="owncloud.xml" />
+        <include domain="file" path="./datastore/"/>
+        <!-- The home pages: without them, their widgets would come back without a place -->
+        <include domain="file" path="home_layout.json"/>
+        <include domain="database" path="."/>
+        <include domain="sharedpref" path="."/>
+        <!-- A new phone needs the wallpaper and access again, so the guide shows again too -->
+        <exclude domain="sharedpref" path="welcome.xml" />
+        <exclude domain="sharedpref" path="glass.xml" />
     </cloud-backup>
     <device-transfer>
-        <include
-            domain="file"
-            path="./datastore/" />
-        <include
-            domain="database"
-            path="." />
-        <include
-            domain="sharedpref"
-            path="." />
-        <exclude
-            domain="sharedpref"
-            path="nextcloud.xml" />
-        <exclude
-            domain="sharedpref"
-            path="owncloud.xml" />
+        <include domain="file" path="./datastore/"/>
+        <!-- The home pages: without them, their widgets would come back without a place -->
+        <include domain="file" path="home_layout.json"/>
+        <include domain="database" path="."/>
+        <include domain="sharedpref" path="."/>
+        <!-- A new phone needs the wallpaper and access again, so the guide shows again too -->
+        <exclude domain="sharedpref" path="welcome.xml" />
+        <exclude domain="sharedpref" path="glass.xml" />
     </device-transfer>
 </data-extraction-rules>

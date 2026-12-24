@@ -44,7 +44,6 @@ import de.mm20.launcher2.preferences.GestureAction
 import de.mm20.launcher2.preferences.SearchBarColors
 import de.mm20.launcher2.preferences.SearchBarStyle
 import de.mm20.launcher2.preferences.SystemBarColors
-import de.mm20.launcher2.preferences.WidgetScreenTarget
 import de.mm20.launcher2.search.SavableSearchable
 import de.mm20.launcher2.ui.base.BaseActivity
 import de.mm20.launcher2.ui.base.ProvideCompositionLocals
@@ -62,7 +61,6 @@ import de.mm20.launcher2.ui.launcher.scaffold.ScaffoldConfiguration
 import de.mm20.launcher2.ui.launcher.scaffold.ScaffoldGesture
 import de.mm20.launcher2.ui.launcher.scaffold.SearchBarPosition
 import de.mm20.launcher2.ui.launcher.scaffold.components.ClockAndWidgetsHomeComponent
-import de.mm20.launcher2.ui.launcher.scaffold.components.ClockHomeComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.DismissComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.FeedComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.LaunchComponent
@@ -171,7 +169,6 @@ abstract class SharedLauncherActivity(
                         val searchBarStyle by viewModel.searchBarStyle.collectAsStateWithLifecycle()
                         val searchBarColor by viewModel.searchBarColor.collectAsStateWithLifecycle()
                         val searchBarAutofocus by viewModel.autoFocusSearch.collectAsStateWithLifecycle(false)
-                        val widgetsOnHomeScreen by viewModel.widgetsOnHomeScreen.collectAsStateWithLifecycle()
                         val wallpaperBlur by viewModel.wallpaperBlur.collectAsStateWithLifecycle()
                         val wallpaperBlurRadius by viewModel.wallpaperBlurRadius.collectAsStateWithLifecycle()
 
@@ -179,7 +176,7 @@ abstract class SharedLauncherActivity(
 
                         val backgroundColor = MaterialTheme.colorScheme.surfaceContainer
 
-                        if (gestures == null || widgetsOnHomeScreen == null) return@ProvideCompositionLocals
+                        if (gestures == null) return@ProvideCompositionLocals
 
                         LaunchedEffect(fixedRotation) {
                             requestedOrientation = if (fixedRotation) {
@@ -276,7 +273,6 @@ abstract class SharedLauncherActivity(
                                 lightNav,
                                 hideStatus,
                                 hideNav,
-                                widgetsOnHomeScreen,
                                 searchBarAutofocus,
                                 wallpaperBlur,
                                 wallpaperBlurRadius,
@@ -316,7 +312,7 @@ abstract class SharedLauncherActivity(
                                         searchable: SavableSearchable?,
                                         gesture: Gesture
                                     ): ScaffoldGesture? {
-                                        return when (action) {
+                                        return when (val action = action.withHomePages(gesture)) {
                                             is GestureAction.Search -> ScaffoldGesture(
                                                 component = searchComponent,
                                                 animation = when (gesture) {
@@ -327,17 +323,10 @@ abstract class SharedLauncherActivity(
                                                 },
                                             )
 
-                                            is GestureAction.Widgets ->
-                                                if (widgetsOnHomeScreen == true && action.target == WidgetScreenTarget.Default) {
-                                                    null
-                                                } else {
-                                                    ScaffoldGesture(
-                                                        component = WidgetsComponent.forTarget(
-                                                            action.target
-                                                        ),
-                                                        animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
-                                                    )
-                                                }
+                                            is GestureAction.Widgets -> ScaffoldGesture(
+                                                component = WidgetsComponent.forTarget(action.target),
+                                                animation = if (gesture.orientation == null) ScaffoldAnimation.ZoomIn else ScaffoldAnimation.Push,
+                                            )
 
                                             is GestureAction.Notifications -> ScaffoldGesture(
                                                 component = NotificationsComponent,
@@ -374,11 +363,7 @@ abstract class SharedLauncherActivity(
                                     val gestures = gestures!!
 
                                     val config = ScaffoldConfiguration(
-                                        homeComponent = if (widgetsOnHomeScreen == true) {
-                                            ClockAndWidgetsHomeComponent
-                                        } else {
-                                            ClockHomeComponent
-                                        },
+                                        homeComponent = ClockAndWidgetsHomeComponent,
                                         searchComponent = searchComponent,
                                         swipeUp = getScaffoldGesture(
                                             gestures.swipeUpAction,

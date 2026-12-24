@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<full-backup-content >
+<full-backup-content>
     <include domain="file" path="./datastore/"/>
+    <!-- The home pages: without them, their widgets would come back without a place -->
+    <include domain="file" path="home_layout.json"/>
     <include domain="database" path="."/>
     <include domain="sharedpref" path="."/>
-    <exclude domain="sharedpref" path="nextcloud.xml" />
-    <exclude domain="sharedpref" path="owncloud.xml" />
+    <!-- A new phone needs the wallpaper and access again, so the guide shows again too -->
+    <exclude domain="sharedpref" path="welcome.xml" />
+    <exclude domain="sharedpref" path="glass.xml" />
 </full-backup-content>
