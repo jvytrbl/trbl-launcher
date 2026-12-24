@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.glass
 
+import de.mm20.launcher2.ui.diagnostics.DrawParts
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +36,8 @@ fun GlassWallpaperLayer(
     blurRadius: Dp = 0.dp,
     blurProgress: () -> Float = { 0f },
     dim: Boolean = false,
+    /** Whether the same picture is behind the launcher anyway. Slow phones do not draw it again. */
+    isBehind: Boolean = false,
 ) {
     val image = remember(wallpaper) { wallpaper.image.asImageBitmap() }
     val sigma = with(LocalDensity.current) { blurRadius.toPx() / 2f }
@@ -46,7 +49,7 @@ fun GlassWallpaperLayer(
     Canvas(modifier) {
         val blur = blurred
         val progress = if (blur == null) 0f else blurProgress().coerceIn(0f, 1f)
-        if (progress < 1f) drawCover(image, 1f)
+        if (progress < 1f && !(isBehind && GlassStyle.isLight && !DrawParts.ownWallpaper)) drawCover(image, 1f)
         if (blur != null && progress > 0f) drawCover(blur, progress)
         if (dim) drawRect(Color.Black.copy(alpha = WallpaperDimAlpha))
     }

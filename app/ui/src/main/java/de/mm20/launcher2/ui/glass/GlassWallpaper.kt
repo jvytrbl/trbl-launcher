@@ -113,6 +113,14 @@ object GlassWallpaperStore {
         return saved > 0 && WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM) != saved
     }
 
+    /** Whether the phone's wallpaper is certainly the saved picture, which then need not be drawn over it */
+    fun isPhoneWallpaper(context: Context): Boolean = try {
+        val saved = preferences(context).getInt(KEY_WALLPAPER_ID, 0)
+        saved > 0 && WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM) == saved
+    } catch (_: RuntimeException) {
+        false
+    }
+
     /** Loads the saved wallpaper, if there is one. Only does work on the first call. */
     suspend fun load(context: Context) = withContext(Dispatchers.IO) {
         mutex.withLock {

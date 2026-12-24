@@ -1,5 +1,9 @@
 package de.mm20.launcher2.ui.launcher
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.repeatOnLifecycle
 import de.mm20.launcher2.ui.launcher.homepages.HeldAppIcon
 import de.mm20.launcher2.ui.launcher.welcome.WelcomeGuide
 import android.app.WallpaperManager
@@ -249,8 +253,22 @@ abstract class SharedLauncherActivity(
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             if (glassWallpaper != null) {
+                                // Looked at again when the launcher comes back, as the wallpaper may
+                                // have been changed in the meantime
+                                var isBehind by remember { mutableStateOf(false) }
+                                LaunchedEffect(glassWallpaper) {
+                                    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                        while (true) {
+                                            isBehind = withContext(Dispatchers.IO) {
+                                                GlassWallpaperStore.isPhoneWallpaper(this@SharedLauncherActivity)
+                                            }
+                                            delay(30_000)
+                                        }
+                                    }
+                                }
                                 GlassWallpaperLayer(
                                     wallpaper = glassWallpaper,
+                                    isBehind = isBehind,
                                     modifier = Modifier.fillMaxSize(),
                                     blurRadius = if (wallpaperBlur) wallpaperBlurRadius.dp else 0.dp,
                                     blurProgress = { wallpaperBlurProgress },

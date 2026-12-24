@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.glass
 
+import de.mm20.launcher2.ui.diagnostics.DrawParts
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ColorFilter
 import android.graphics.Bitmap
@@ -116,7 +117,7 @@ private class GlassNode(
     }
 
     override fun ContentDrawScope.draw() {
-        if (!rootSize.isEmpty() && scale > 0f && alpha > 0f) {
+        if (!rootSize.isEmpty() && scale > 0f && alpha > 0f && !DrawParts.noGlass) {
             val cornerRadius = (shape as? CornerBasedShape)?.topStart?.toPx(size, this) ?: 0f
             val glassTint = GlassStyle.tinted(tint.copy(alpha = TintAlpha))
             // Software canvases throw when they are asked to draw a runtime shader

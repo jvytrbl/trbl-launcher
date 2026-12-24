@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.ui.diagnostics.DrawParts
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
 import android.content.Context
@@ -93,6 +94,7 @@ internal fun HomeIcon(
                 .size(size)
                 // Painted, as Android calculates a real shadow again for every icon and frame
                 .drawBehind {
+                    if (DrawParts.noShadows) return@drawBehind
                     val radius = this.size.minDimension / 2 + 5.dp.toPx()
                     val middle = center.copy(y = center.y + 1.5.dp.toPx())
                     drawCircle(

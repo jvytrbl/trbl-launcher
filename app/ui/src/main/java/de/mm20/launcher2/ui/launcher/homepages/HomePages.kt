@@ -1,5 +1,9 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
+import de.mm20.launcher2.ui.diagnostics.DrawParts
 import de.mm20.launcher2.ui.glass.GlassStyle
 import de.mm20.launcher2.widgets.NotesWidget
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -665,6 +669,7 @@ internal fun HomePages(
                     Modifier
                         .fillMaxSize()
                         .padding(bottom = reservedOnPage1)
+                        .drawWithContent { if (!DrawParts.noPage1) drawContent() }
                         .fadeBottom(FadeHeight)
                 ) {
                     homePage(reservedOnPage1)
@@ -687,9 +692,9 @@ internal fun HomePages(
                     // Slow phones draw a page once and move it as a picture, not each icon, ring and
                     // name for every frame of a swipe. While icons wobble that would be of no use.
                     Box(Modifier.graphicsLayer {
-                        compositingStrategy = if (GlassStyle.isLight && seen && !editMode && !drag.isActive)
+                        compositingStrategy = if (GlassStyle.isLight && seen && !editMode && !drag.isActive && !DrawParts.noPictures)
                             CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                    }) {
+                    }.drawWithContent { if (!DrawParts.noPages) drawContent() }) {
                     AppPage(
                         page = page - 1,
                         layout = layout,
@@ -931,6 +936,22 @@ internal fun KeepPageEffect(pager: PagerState, lead: Int, appliedLead: Int, onAp
             if (pager.currentPage + delta < 0) 0f else pager.currentPageOffsetFraction,
         )
         onApplied(lead)
+    }
+    // Whatever stops a swipe on its way, such as the lyrics page coming in just then: the pages never
+    // stay between two places
+    LaunchedEffect(pager) {
+        snapshotFlow { !pager.isScrollInProgress && abs(pager.currentPageOffsetFraction) > 0.001f }.collect { isStuck ->
+            if (!isStuck) return@collect
+            delay(60)
+            if (!pager.isScrollInProgress && abs(pager.currentPageOffsetFraction) > 0.001f) {
+                try {
+                    pager.animateScrollToPage(pager.currentPage)
+                } catch (e: CancellationException) {
+                    // The finger took over. Only this animation ends, not the watching.
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+        }
     }
 }
 
@@ -1511,7 +1532,7 @@ private fun Label(text: String) {
             .width(84.dp)
             .padding(top = 5.dp),
         style = MaterialTheme.typography.bodySmall.copy(
-            shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
+            shadow = if (DrawParts.noShadows) null else Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 6f)
         ),
         color = Color.White,
         textAlign = TextAlign.Center,
