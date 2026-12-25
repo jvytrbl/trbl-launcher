@@ -98,6 +98,16 @@
             android:taskAffinity=""
             android:theme="@style/Theme.AppCompat.NoActionBar" />
 
+        <activity
+            android:name=".launcher.player.LyricsEditorActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:taskAffinity=""
+            android:theme="@style/Theme.AppCompat.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity android:name=".launcher.sheets.BindAndConfigureAppWidgetActivity" />
 
         <activity

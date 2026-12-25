@@ -120,6 +120,7 @@ internal fun LyricsHomePage(
             onPrevious = controls::skipPrevious,
             onTogglePause = controls::togglePause,
             onNext = controls::skipNext,
+            onAddLyrics = { LyricsEditorActivity.open(context) },
         )
     }
 }
@@ -141,6 +142,7 @@ internal fun LyricsHomeContent(
     onPrevious: () -> Unit,
     onTogglePause: () -> Unit,
     onNext: () -> Unit,
+    onAddLyrics: () -> Unit = {},
 ) {
     val cover = remember(albumArt) { albumArt?.asImageBitmap() }
     val glow by produceState<Color?>(null, albumArt) {
@@ -195,7 +197,9 @@ internal fun LyricsHomeContent(
             )
 
             val lyricsTop = top + 56.dp
-            val lyricsBottom = bottomPadding + PillHeight + 24.dp
+            // Lyrics without times cannot follow the song, until somebody has tapped along
+            val canMatch = (lyrics as? LyricsState.Found)?.lyrics?.isSynced == false
+            val lyricsBottom = bottomPadding + PillHeight + if (canMatch) 80.dp else 24.dp
             when (val state = lyrics) {
                 is LyricsState.Found -> LyricsList(
                     lyrics = state.lyrics,
@@ -221,7 +225,14 @@ internal fun LyricsHomeContent(
                                 role = Role.Button, onClick = onRetry
                             ) else Modifier
                         )
-                ) { LyricsMessage(state) }
+                ) { LyricsMessage(state, onAddLyrics) }
+            }
+            if (canMatch) {
+                GlassButton(
+                    stringResource(R.string.lyrics_own_match),
+                    onClick = onAddLyrics,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding + PillHeight + 28.dp),
+                )
             }
 
             ControlPill(

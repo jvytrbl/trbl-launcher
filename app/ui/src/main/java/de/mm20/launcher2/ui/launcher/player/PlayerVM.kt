@@ -32,7 +32,7 @@ class PlayerVM : ViewModel(), KoinComponent {
     private val attempt = MutableStateFlow(0)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val lyrics = combine(musicService.track, attempt) { track, attempt -> track to attempt }
+    val lyrics = combine(musicService.track, attempt, lyricsRepository.ownChanges) { track, attempt, own -> track to attempt + own }
         .transformLatest { (track, _) ->
             if (track == null) {
                 emit(LyricsState.NotFound)

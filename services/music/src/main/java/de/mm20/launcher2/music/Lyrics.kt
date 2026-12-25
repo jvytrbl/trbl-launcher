@@ -43,7 +43,7 @@ data class Track(
 
 private const val MinInterlude = 5000L
 
-private fun List<Lyrics.Line>.toSyncedLyrics(): Lyrics? {
+internal fun List<Lyrics.Line>.toSyncedLyrics(): Lyrics? {
     if (isEmpty()) return null
     val result = mutableListOf<Lyrics.Line>()
     var lastEnd = 0L
@@ -63,9 +63,11 @@ internal fun parsePlainLyrics(text: String): Lyrics? {
     return Lyrics(lines.map { Lyrics.Line(it, 0, 0) }, isSynced = false)
 }
 
-private val LrcTime = Regex("""\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+internal val LrcTime = Regex("""\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?]""")
 
-internal fun parseLrc(text: String): Lyrics? {
+internal fun parseLrc(text: String): Lyrics? = lrcLines(text).toSyncedLyrics()
+
+internal fun lrcLines(text: String): List<Lyrics.Line> {
     val entries = text.lines().flatMap { line ->
         val content = line.replace(LrcTime, "").trim()
         LrcTime.findAll(line).map {
@@ -79,7 +81,7 @@ internal fun parseLrc(text: String): Lyrics? {
         // A time without text marks the end of the previous line
         if (content.isEmpty()) return@mapIndexedNotNull null
         Lyrics.Line(content, start, entries.getOrNull(i + 1)?.first ?: (start + MinInterlude))
-    }.toSyncedLyrics()
+    }
 }
 
 /** Duration of the song that the lyrics were made for */

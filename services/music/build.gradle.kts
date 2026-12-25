@@ -49,6 +49,7 @@ dependencies {
     implementation(libs.coil.core)
     implementation(libs.bundles.ktor)
 
+    implementation(project(":core:base"))
     implementation(project(":core:ktx"))
     implementation(project(":core:preferences"))
     implementation(project(":data:notifications"))

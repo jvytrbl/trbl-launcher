@@ -45,6 +45,7 @@ internal fun LyricsSettingsSheet(
     style: LyricsStyle,
     onChange: (LyricsStyle) -> Unit,
     onDismiss: () -> Unit,
+    onOwnLyrics: () -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -73,6 +74,8 @@ internal fun LyricsSettingsSheet(
             }
 
             Preview(style, Modifier.padding(vertical = 16.dp))
+
+            GlassButton(stringResource(R.string.lyrics_own_change), onOwnLyrics, Modifier.fillMaxWidth().padding(bottom = 16.dp))
 
             Setting(
                 label = stringResource(R.string.player_lyrics_text_size),

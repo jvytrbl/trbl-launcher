@@ -152,6 +152,7 @@ internal class PlayerActions(
     val switchOutput: () -> Unit = {},
     val retryLyrics: () -> Unit = {},
     val openSettings: () -> Unit = {},
+    val addLyrics: () -> Unit = {},
 )
 
 @Composable
@@ -226,6 +227,7 @@ internal fun PlayerPage(onClose: () -> Unit) {
             switchOutput = { (activity as? AppCompatActivity)?.let(controls::openOutputSwitcher) },
             retryLyrics = viewModel::retryLyrics,
             openSettings = { showSettings = true },
+            addLyrics = { LyricsEditorActivity.open(context) },
         )
     }
 
@@ -245,6 +247,10 @@ internal fun PlayerPage(onClose: () -> Unit) {
             style = lyricsStyle,
             onChange = { style -> styleStore.update { style } },
             onDismiss = { showSettings = false },
+            onOwnLyrics = {
+                showSettings = false
+                LyricsEditorActivity.open(context)
+            },
         )
     }
 
@@ -363,6 +369,7 @@ private fun CoverPage(
                 position = position,
                 onShowLyrics = onShowLyrics,
                 onRetry = actions.retryLyrics,
+                onAddLyrics = actions.addLyrics,
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .padding(top = 18.dp)
@@ -379,6 +386,7 @@ private fun LyricsCard(
     position: () -> Long,
     onShowLyrics: () -> Unit,
     onRetry: () -> Unit,
+    onAddLyrics: () -> Unit,
     modifier: Modifier,
 ) {
     val shape = RoundedCornerShape(28.dp)
@@ -412,13 +420,14 @@ private fun LyricsCard(
                     .fadeEdges(28.dp, 36.dp),
             )
         } else {
-            LyricsMessage(info.lyrics)
+            LyricsMessage(info.lyrics, onAddLyrics)
         }
     }
 }
 
 @Composable
-internal fun LyricsMessage(state: LyricsState) {
+internal fun LyricsMessage(state: LyricsState, onAddLyrics: (() -> Unit)? = null) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Text(
         text = stringResource(
             when (state) {
@@ -432,6 +441,10 @@ internal fun LyricsMessage(state: LyricsState) {
         color = Color.White.copy(alpha = 0.8f),
         textAlign = TextAlign.Center,
     )
+    if (state == LyricsState.NotFound && onAddLyrics != null) {
+        GlassButton(stringResource(R.string.lyrics_own_add), onAddLyrics)
+    }
+    }
 }
 
 @Composable
@@ -834,7 +847,7 @@ private fun Cover(
     }
 }
 
-private fun Modifier.glassPanel(shape: Shape): Modifier =
+internal fun Modifier.glassPanel(shape: Shape): Modifier =
     clip(shape)
         .background(
             Brush.verticalGradient(

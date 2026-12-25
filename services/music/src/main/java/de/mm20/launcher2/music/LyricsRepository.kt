@@ -1,6 +1,10 @@
 package de.mm20.launcher2.music
 
 import android.content.Context
+import de.mm20.launcher2.backup.Backupable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import android.util.Log
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -33,10 +37,37 @@ interface LyricsRepository {
      * @throws IOException if they could not be loaded
      */
     suspend fun getLyrics(track: Track): Lyrics?
+
+    /** Changes whenever somebody has saved or removed their own lyrics */
+    val ownChanges: StateFlow<Int>
+
+    /** What somebody has added for this song. It goes before everything that is found online. */
+    suspend fun getOwnLyrics(track: Track): String?
+
+    /** @param text null to remove them */
+    suspend fun setOwnLyrics(track: Track, text: String?)
 }
 
 /** Better Lyrics has word times but fewer songs. LRCLIB has more songs, with line times. */
-internal class LyricsRepositoryImpl(context: Context) : LyricsRepository {
+internal class LyricsRepositoryImpl(context: Context) : LyricsRepository, Backupable {
+
+    private val own = OwnLyricsStore(File(context.filesDir, "own_lyrics"))
+    private val _ownChanges = MutableStateFlow(0)
+    override val ownChanges: StateFlow<Int> = _ownChanges
+
+    override suspend fun getOwnLyrics(track: Track) = withContext(Dispatchers.IO) { own.read(track) }
+
+    override suspend fun setOwnLyrics(track: Track, text: String?) {
+        withContext(Dispatchers.IO) { own.write(track, text) }
+        _ownChanges.update { it + 1 }
+    }
+
+    override suspend fun backup(toDir: File) = withContext(Dispatchers.IO) { own.backup(toDir) }
+
+    override suspend fun restore(fromDir: File) {
+        withContext(Dispatchers.IO) { own.restore(fromDir) }
+        _ownChanges.update { it + 1 }
+    }
 
     private val cacheDir = File(context.cacheDir, "lyrics")
     private val mutex = Mutex()
@@ -57,6 +88,7 @@ internal class LyricsRepositoryImpl(context: Context) : LyricsRepository {
     }
 
     override suspend fun getLyrics(track: Track): Lyrics? = withContext(Dispatchers.IO) {
+        own.read(track)?.let { OwnLyrics.parse(it) }?.let { return@withContext it }
         mutex.withLock {
             val file = File(cacheDir, cacheKey(track))
             val cached = readCache(file)
