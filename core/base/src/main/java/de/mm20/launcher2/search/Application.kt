@@ -25,6 +25,14 @@ interface Application: SavableSearchable {
     val isPrivate: Boolean
         get() = false
     val user: UserHandle
+
+    /** A page that a browser has added, see [sourceName] */
+    val isWebApp: Boolean
+        get() = false
+
+    /** Where the app comes from, if that says more than the name of its package */
+    val sourceName: String?
+        get() = null
     val versionName: String?
 
     override fun getPlaceholderIcon(context: Context): StaticLauncherIcon {

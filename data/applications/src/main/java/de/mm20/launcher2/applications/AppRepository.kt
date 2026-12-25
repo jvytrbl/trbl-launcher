@@ -22,6 +22,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.merge
+import de.mm20.launcher2.events.ShortcutsChangedEvent
+import de.mm20.launcher2.permissions.PermissionGroup
+import de.mm20.launcher2.permissions.PermissionsManager
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
@@ -45,6 +53,7 @@ internal class AppRepositoryImpl(
     private val profileManager: ProfileManager,
     private val systemEventBus: SystemEventBus,
     private val stringNormalizer: StringNormalizer,
+    private val permissionsManager: PermissionsManager,
 ) : AppRepository {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -52,6 +61,11 @@ internal class AppRepositoryImpl(
         context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
 
     private val installedApps = MutableStateFlow<List<LauncherApp>>(emptyList())
+
+    /** null until they were asked for the first time, so that nobody takes them for removed */
+    private val webApps = MutableStateFlow<List<WebApp>?>(null)
+
+    private val allApps: Flow<List<Application>> = combine(installedApps, webApps.filterNotNull()) { apps, web -> apps + web }
 
     private val profiles = profileManager.unlockedProfiles
 
@@ -102,6 +116,48 @@ internal class AppRepositoryImpl(
                 }
             }
         }
+    }
+
+    init {
+        // Pages that browsers have added
+        scope.launch {
+            var browsers = findBrowsers()
+            merge(
+                permissionsManager.hasPermission(PermissionGroup.AppShortcuts).map { null },
+                WebApp.changes.map { null },
+                systemEventBus.events.filter { it is ShortcutsChangedEvent || it is PackageInvalidationEvent || it is PackagesInvalidationEvent },
+            ).collect { event ->
+                if (event is ShortcutsChangedEvent) {
+                    // Messengers change theirs with every message
+                    if (event.packageName !in browsers) return@collect
+                } else if (event != null) {
+                    browsers = findBrowsers()
+                }
+                updateWebApps(browsers)
+            }
+        }
+    }
+
+    /** Whatever goes wrong with web apps, the other apps must not wait for them */
+    private fun findBrowsers(): Set<String> = try {
+        WebApp.getBrowsers(context)
+    } catch (e: RuntimeException) {
+        Log.w("MM20", "Browsers are not available", e)
+        emptySet()
+    }
+
+    private fun updateWebApps(browsers: Set<String>) {
+        val pinned = try {
+            if (!launcherApps.hasShortcutHostPermission()) null
+            else WebApp.getPinned(launcherApps)?.filter { WebApp.isWebApp(it, browsers) }?.map { WebApp(context, it) }
+        } catch (e: RuntimeException) {
+            Log.w("MM20", "Web apps are not available", e)
+            null
+        }
+        WebApp.areKnown = pinned != null
+        // Those from before stay when they cannot be asked for now
+        if (pinned == null) webApps.compareAndSet(null, emptyList())
+        else webApps.value = pinned
     }
 
     private suspend fun addProfile(profile: Profile) {
@@ -156,21 +212,25 @@ internal class AppRepositoryImpl(
     }
 
     override fun findMany(): Flow<ImmutableList<Application>> {
-        return installedApps.map { it.toImmutableList() }
+        return allApps.map { it.toImmutableList() }
     }
 
-    override fun search(query: String, allowNetwork: Boolean): Flow<ImmutableList<LauncherApp>> {
+    override fun search(query: String, allowNetwork: Boolean): Flow<ImmutableList<Application>> {
         val normalizedQuery = stringNormalizer.normalize(query)
 
-        return installedApps.map { apps ->
+        return allApps.map { apps ->
             withContext(Dispatchers.Default) {
                 val normalizerId = stringNormalizer.id
-                val appResults = mutableListOf<LauncherApp>()
+                val appResults = mutableListOf<Application>()
                 if (query.isEmpty()) {
                     appResults.addAll(apps)
                 } else {
                     appResults.addAll(apps.mapNotNull { app ->
-                        val cachedLabel = app.cachedNormalizerResult
+                        val cachedLabel = when (app) {
+                            is LauncherApp -> app.cachedNormalizerResult
+                            is WebApp -> app.cachedNormalizerResult
+                            else -> null
+                        }
                         val score = ResultScore.from(
                             query = normalizedQuery,
                             primaryFields = listOf(
@@ -178,15 +238,20 @@ internal class AppRepositoryImpl(
                                     cachedLabel.second
                                 } else {
                                     stringNormalizer.normalize(app.label).also {
-                                        app.cachedNormalizerResult = normalizerId to it
+                                        when (app) {
+                                            is LauncherApp -> app.cachedNormalizerResult = normalizerId to it
+                                            is WebApp -> app.cachedNormalizerResult = normalizerId to it
+                                        }
                                     }
                                 }
                             ),
                         )
                         if (score.score < 0.8f) return@mapNotNull null
-                        app.copy(
-                            score = score
-                        )
+                        when (app) {
+                            is LauncherApp -> app.copy(score = score)
+                            is WebApp -> app.copy(score = score)
+                            else -> app
+                        }
                     })
 
                     val componentName = ComponentName.unflattenFromString(query)

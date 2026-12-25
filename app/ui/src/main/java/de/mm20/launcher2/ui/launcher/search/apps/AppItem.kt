@@ -141,7 +141,7 @@ fun AppItem(
                                         )
                                     }
                                     Text(
-                                        text = app.componentName.packageName,
+                                        text = app.sourceName ?: app.componentName.packageName,
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.padding(top = 1.dp),
                                         maxLines = 1,
@@ -457,7 +457,7 @@ fun AppItem(
                             ))
                     }
 
-                    if (!app.isPrivate) {
+                    if (!app.isPrivate && app.canShareApk) {
                         val storeDetails = remember(app) { app.getStoreDetails(context) }
                         val shareAction = if (storeDetails == null) {
                             DefaultToolbarAction(

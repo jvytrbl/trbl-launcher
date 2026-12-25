@@ -125,7 +125,7 @@ class SearchVM : ViewModel(), KoinComponent {
             if (query.isEmpty()) {
                 val hiddenItemKeys = searchableRepository.getKeys(
                     maxVisibility = VisibilityLevel.SearchOnly,
-                    includeTypes = listOf("app"),
+                    includeTypes = listOf("app", "shortcut"),
                 )
                 val allApps = searchService.getAllApps()
 

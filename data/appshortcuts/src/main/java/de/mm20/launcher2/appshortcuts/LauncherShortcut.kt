@@ -1,5 +1,6 @@
 package de.mm20.launcher2.appshortcuts
 
+import de.mm20.launcher2.applications.WebApp
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -205,6 +206,7 @@ internal data class LauncherShortcut(
                 Log.w("MM20", "Pin request could not be accepted")
                 return null
             }
+            WebApp.changes.tryEmit(Unit)
             return LauncherShortcut(
                 context,
                 shortcutInfo,

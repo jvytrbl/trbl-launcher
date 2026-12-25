@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.applications.WebApp
 import de.mm20.launcher2.preferences.ui.IconSettings
 import androidx.core.net.toUri
 import android.provider.Telephony
@@ -111,7 +112,7 @@ class HomePagesVM : ViewModel(), KoinComponent {
                 allApps,
                 searchableRepository.getKeys(
                     maxVisibility = VisibilityLevel.SearchOnly,
-                    includeTypes = listOf("app"),
+                    includeTypes = listOf("app", "shortcut"),
                 ),
                 favoritesService.getFavorites(
                     includeTypes = listOf("app"),
@@ -124,7 +125,10 @@ class HomePagesVM : ViewModel(), KoinComponent {
                     val (apps, hidden, favorites) = data
                     // The app list is empty while it loads: syncing then would remove every app
                     if (!loaded || apps.isEmpty()) return@collect
-                    val installed = apps.map { it.key }.toSet()
+                    val installed = apps.map { it.key }.toSet() + if (WebApp.areKnown) emptySet() else {
+                        // Not the default home app right now: they come back, and to the same place
+                        HomeLayoutStore.layout.value?.known.orEmpty().filter { it.startsWith("${WebApp.Domain}://") }
+                    }
                     val visible = apps.filter { it.key !in hidden }.map { it.key }
                     HomeLayoutStore.update { it.sync(installed, visible, favorites.map { f -> f.key }.ifEmpty { usualApps(apps) }) }
                 }

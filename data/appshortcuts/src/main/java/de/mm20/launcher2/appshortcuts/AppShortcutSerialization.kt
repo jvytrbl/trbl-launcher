@@ -1,5 +1,6 @@
 package de.mm20.launcher2.appshortcuts
 
+import de.mm20.launcher2.applications.WebApp
 import android.content.Context
 import android.content.Intent
 import android.content.Intent.ShortcutIconResource
@@ -70,6 +71,9 @@ class LauncherShortcutDeserializer(
                 if (shortcuts.isNullOrEmpty()) {
                     return null
                 } else {
+                    if (shortcuts[0].isPinned && WebApp.isWebApp(shortcuts[0], WebApp.getBrowsers(context))) {
+                        return WebApp(context, shortcuts[0])
+                    }
                     return LauncherShortcut(
                         context = context,
                         launcherShortcut = shortcuts[0],

@@ -19,6 +19,9 @@
     <!-- Share an APK file, shown in the app detail share menu -->
     <string name="menu_share_apk_file">Package file</string>
     <!-- Uninstall an application -->
+    <string name="web_app_added">%1$s is now with your apps</string>
+    <string name="web_app_remove">Remove %1$s?</string>
+    <string name="web_app_remove_message">It goes from your home screen and app list. You can add it again in %1$s.</string>
     <string name="menu_uninstall">Uninstall</string>
     <string name="menu_favorites_pin">Pin to favorites</string>
     <string name="menu_favorites_unpin">Unpin</string>

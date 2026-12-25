@@ -31,7 +31,7 @@ class AppShortcutSettingsScreenVM : ViewModel(), KoinComponent {
     val blocklist =
         settings.blocklist.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptySet())
 
-    val apps = appRepository.findMany().map { it.sorted() }.flowOn(Dispatchers.Default)
+    val apps = appRepository.findMany().map { apps -> apps.filter { !it.isWebApp }.sorted() }.flowOn(Dispatchers.Default)
 
     val isShortcutSearchEnabled = settings.enabled
 
