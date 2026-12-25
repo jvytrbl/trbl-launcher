@@ -81,6 +81,12 @@ fun AppWidgetHost(
                     card = null
                     return@LaunchedEffect
                 }
+                if (card == null) {
+                    // Smoke was just turned on, maybe again: at once, if the widget is known already
+                    if (cardSizes[widgetId] == IntSize(view.width, view.height)) card = knownCards[widgetId]
+                    misses.remove(widgetId)
+                    lookedAt.remove(widgetId)
+                }
                 // Again after each update: some take the colour of the album cover, for example.
                 // Widgets draw a moment later, and lists and pictures may take longer.
                 // All widgets update when the launcher comes back on screen, mostly without a
@@ -96,13 +102,14 @@ fun AppWidgetHost(
                     while (PerformanceMonitor.sinceTouch() < 600) delay(300)
                     if (!isNew && known != null && hasCard(view, known)) {
                         lookedAt[widgetId] = SystemClock.elapsedRealtime()
+                        card = known
                         return@collectLatest
                     }
                     for (wait in listOf(0L, 2000L)) {
                         delay(wait)
                         while (PerformanceMonitor.sinceTouch() < 600) delay(300)
                         val found = findSmokeCard(view)
-                        val isSame = found == card
+                        val isSame = found == known
                         card = found
                         knownCards[widgetId] = found
                         cardSizes[widgetId] = IntSize(view.width, view.height)
