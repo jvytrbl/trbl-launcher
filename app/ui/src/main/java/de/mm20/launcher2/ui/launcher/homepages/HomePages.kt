@@ -501,7 +501,7 @@ internal fun HomePages(
         }
     }
 
-    // The home button always leads back to the clock and widgets page
+    // From another app, home leads back to the page that was left, and from there to the clock and widgets page
     HomeButtonEffect(pager, page1 = { currentLead }) {
         if (drag.item != null) return@HomeButtonEffect false
         openFolder = null
@@ -928,15 +928,18 @@ private fun PageEdge(left: Boolean, active: Boolean, adds: Boolean = false) {
     }
 }
 
-/** Leads back to [page1] whenever the home button is pressed, if [onPress] agrees */
+/**
+ * Leads back to [page1] when the home button is pressed on the launcher itself, if [onPress] agrees.
+ * Coming from another app, the page stays the one that was left.
+ */
 @Composable
 internal fun HomeButtonEffect(pager: PagerState, page1: () -> Int, onPress: () -> Boolean) {
     val currentPage1 by rememberUpdatedState(page1)
     val currentOnPress by rememberUpdatedState(onPress)
     LaunchedEffect(pager) {
         HomeButtonEvents.presses.collectLatest {
-            if (!currentOnPress()) return@collectLatest
-            repeat(3) {
+            if (!currentOnPress() || it.isFromApp) return@collectLatest
+            repeat(3) { _ ->
                 try {
                     pager.animateScrollToPage(currentPage1())
                     return@collectLatest

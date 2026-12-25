@@ -504,10 +504,18 @@ abstract class SharedLauncherActivity(
 
     /** True if something else covered the launcher completely since it was paused */
     var wasStopped = false
+
+    /** True if home was pressed in another app, and not on the launcher itself */
+    var isFromApp = false
+    private var pausedAt = 0L
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         isNewIntent = true
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) HomeButtonEvents.press()
+        isFromApp = HomeButtonEvents.isFromApp(
+            wasStopped, hasWindowFocus(), android.os.SystemClock.elapsedRealtime() - pausedAt
+        )
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) HomeButtonEvents.press(isFromApp)
     }
 
     private var wallpaperListener: WallpaperManager.OnColorsChangedListener? = null
@@ -563,7 +571,9 @@ abstract class SharedLauncherActivity(
     override fun onPause() {
         super.onPause()
         isNewIntent = false
+        isFromApp = false
         wasStopped = false
+        pausedAt = android.os.SystemClock.elapsedRealtime()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

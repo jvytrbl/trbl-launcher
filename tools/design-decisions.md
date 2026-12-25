@@ -16,6 +16,7 @@ Read this before changing how something looks. Change it only when the owner dec
 
 ## Home pages
 - What somebody has arranged is never changed by the launcher on its own.
+- Home, pressed in another app, leads back to the page that was left. Pressed again, it leads to the home page.
 
 ## Lyrics
 - The current line large and in the centre, colours from the cover, each word lights up when it is sung.

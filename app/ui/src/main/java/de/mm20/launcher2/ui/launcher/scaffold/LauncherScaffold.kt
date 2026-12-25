@@ -1137,7 +1137,7 @@ internal fun LauncherScaffold(
                 try {
                     // Home was pressed on the launcher itself: it was paused for a moment, but never
                     // left the screen. How long that takes depends on how busy the phone is.
-                    if (activity.pauseTime > 0L && activity.isNewIntent && !activity.wasStopped) {
+                    if (activity.pauseTime > 0L && activity.isNewIntent && !activity.wasStopped && !activity.isFromApp) {
                         if (!state.isLocked) {
                             if (state.currentProgress > 0f) {
                                 state.onPredictiveBackEnd()

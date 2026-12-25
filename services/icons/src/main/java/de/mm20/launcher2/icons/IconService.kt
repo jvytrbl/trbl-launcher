@@ -100,6 +100,14 @@ class IconService internal constructor(
             listOf()
         )
 
+    private val isSmoke = MutableStateFlow(false)
+
+    /** Providers and transformations for one-colour icons */
+    private val monoProviders: MutableStateFlow<List<IconProvider>> = MutableStateFlow(listOf())
+    private val monoTransformations: MutableStateFlow<List<LauncherIconTransformation>> = MutableStateFlow(listOf())
+
+    // After all of the above: it starts work in the background, which may come to these before the
+    // constructor is done
     init {
         requestIconPackListUpdate()
         context.registerReceiver(appReceiver, IntentFilter().apply {
@@ -187,12 +195,6 @@ class IconService internal constructor(
                 }
         }
     }
-
-    private val isSmoke = MutableStateFlow(false)
-
-    /** Providers and transformations for one-colour icons */
-    private val monoProviders: MutableStateFlow<List<IconProvider>> = MutableStateFlow(listOf())
-    private val monoTransformations: MutableStateFlow<List<LauncherIconTransformation>> = MutableStateFlow(listOf())
 
     private suspend fun buildProviders(iconPack: String?, themed: Boolean): List<IconProvider> {
         val providers = mutableListOf<IconProvider>()
