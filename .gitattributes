@@ -1,0 +1,3 @@
+
+# Scripts that run on the phone must not get Windows line endings
+tools/measure/*.sh text eol=lf
