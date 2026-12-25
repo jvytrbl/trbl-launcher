@@ -45,6 +45,31 @@ internal class LyricsEditorState {
         text = from.joinToString("\n") { it.text }
     }
 
+    /** How many lines came in with their times, and how many of them with those of their words */
+    var received by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    private var hasPasted = false
+
+    /**
+     * Pasted text or a file. It replaces what was there: only plain text that is pasted piece by piece
+     * is put together.
+     * @return true if it came with times and is ready to be saved
+     */
+    fun takeIn(new: String, isPiece: Boolean): Boolean {
+        val lines = OwnLyrics.read(new)
+        received = null
+        if (lines.isNotEmpty() && lines.all { it.start != null }) {
+            load(lines)
+            hasPasted = false
+            if (!useText()) return false
+            received = lines.size to lines.count { it.words != null }
+            return true
+        }
+        text = if (isPiece && hasPasted && text.isNotBlank()) text.trimEnd() + "\n" + new else new
+        hasPasted = isPiece
+        return false
+    }
+
     /** Takes over the text. False if there is none. */
     fun useText(): Boolean {
         val new = OwnLyrics.keepTimes(lines, OwnLyrics.read(text))

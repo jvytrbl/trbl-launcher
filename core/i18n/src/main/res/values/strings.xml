@@ -1229,6 +1229,7 @@
     <string name="lyrics_own_continue">Next: match to the song</string>
     <string name="lyrics_own_save_plain">Save without timing</string>
     <string name="lyrics_own_nothing_plays">Play a song first. The lyrics are saved for the song that plays.</string>
+    <string name="lyrics_own_received">New lyrics saved. Lines: %1$d, with matched words: %2$d</string>
     <string name="lyrics_own_failed">That didn\'t work. Please try again.</string>
     <string name="lyrics_own_start">Start the song</string>
     <string name="lyrics_own_start_hint">The song starts from the beginning. Tap each time a new line starts, the lines wait for you. Missed one? No problem, you can fix it afterwards.</string>

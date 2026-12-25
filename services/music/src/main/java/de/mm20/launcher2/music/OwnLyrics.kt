@@ -5,26 +5,49 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/** A line of lyrics, and when it begins, if that is known */
-data class OwnLine(val text: String, val start: Long? = null)
+/**
+ * A line of lyrics, and when it begins, if that is known.
+ * @param words when each of its words begins, counted from the beginning of the line; null if that is not known
+ */
+data class OwnLine(val text: String, val start: Long? = null, val words: List<Long>? = null)
 
 /** Lyrics that somebody has pasted or written, and the times that were tapped for them */
 object OwnLyrics {
     const val MaxLength = 100_000
 
     private val Heading = Regex("""\[[^\]]*]""")
-    private val WordTime = Regex("""<\d+:\d+(?:[.:]\d+)?>""")
+    private val WordTime = Regex("""<(\d+):(\d{1,2})(?:[.:](\d{1,3}))?>""")
 
     /** The lines that are sung, with times if there are any. Without headings such as [Chorus]. */
     fun read(text: String): List<OwnLine> {
         val clean = text.take(MaxLength).replace("\uFEFF", "")
         if (clean.contains("<tt")) parseTtml(clean)?.let { return of(it) }
         if (LrcTime.containsMatchIn(clean)) {
-            return lrcLines(clean.replace(WordTime, "")).map { OwnLine(it.text, it.start) }
+            return lrcLines(clean).mapNotNull { it.toOwnLine() }
         }
         return clean.lines().map { it.trim() }
             .filter { it.isNotEmpty() && !Heading.matches(it) }
             .map { OwnLine(it) }
+    }
+
+    /** With the times of the words, if each of them has one */
+    private fun Lyrics.Line.toOwnLine(): OwnLine? {
+        val plain = text.replace(WordTime, "").split(' ', '\t').filter { it.isNotEmpty() }
+        if (plain.isEmpty()) return null
+        val times = WordTime.findAll(text).toList()
+        // Exactly one word after each time, and none before the first
+        val isComplete = times.size == plain.size && text.substring(0, times.first().range.first).isBlank() &&
+            times.indices.all { i ->
+                val next = times.getOrNull(i + 1)?.range?.first ?: text.length
+                text.substring(times[i].range.last + 1, next).trim().let { it.isNotEmpty() && ' ' !in it && '\t' !in it }
+            }
+        var last = 0L
+        val words = if (!isComplete) null else times.map {
+            val (minutes, seconds, fraction) = it.destructured
+            val time = minutes.toLong() * 60_000 + seconds.toLong() * 1000 + fraction.padEnd(3, '0').toLong()
+            (time - start).coerceAtLeast(last).also { last = it }
+        }
+        return OwnLine(plain.joinToString(" "), start, words)
     }
 
     fun of(lyrics: Lyrics): List<OwnLine> = lyrics.lines
@@ -39,14 +62,35 @@ object OwnLyrics {
             // Never before the line above, also if only a part was tapped again
             val start = maxOf(it.start!!, last + 10, 0L) / 10 * 10
             last = start
-            "[%02d:%02d.%02d]%s".format(java.util.Locale.ROOT, start / 60_000, start / 1000 % 60, start / 10 % 100, it.text)
+            val words = it.text.split(' ')
+            "[${time(start)}]" + if (it.words?.size != words.size) it.text
+            else words.zip(it.words) { word, at -> "<${time(start + at)}>$word" }.joinToString(" ")
         }
     }
+
+    private fun time(at: Long) = "%02d:%02d.%02d".format(java.util.Locale.ROOT, at / 60_000, at / 1000 % 60, at / 10 % 100)
 
     fun parse(text: String): Lyrics? {
         if (text.contains("<tt")) return parseTtml(text)
         if (!LrcTime.containsMatchIn(text)) return parsePlainLyrics(text)
-        return lrcLines(text).map { it.withWordTimes() }.toSyncedLyrics()
+        return lrcLines(text).mapNotNull { line ->
+            val own = line.toOwnLine() ?: return@mapNotNull null
+            own.words?.let { line.withWords(own.text, it) } ?: line.copy(text = own.text).withWordTimes()
+        }.toSyncedLyrics()
+    }
+
+    /**
+     * With words that were matched by hand. Each lights up as it begins, and not slowly until the next
+     * one: that would look late, although its time is right.
+     */
+    private fun Lyrics.Line.withWords(text: String, times: List<Long>): Lyrics.Line {
+        val words = text.split(' ')
+        val syllables = words.mapIndexed { i, word ->
+            val from = start + times[i]
+            val next = times.getOrNull(i + 1)?.let { start + it } ?: end
+            Lyrics.Syllable(if (i < words.lastIndex) "$word " else word, from, minOf(from + 120L + 35L * word.length, next).coerceAtLeast(from + 1))
+        }
+        return copy(text = text, end = minOf(syllables.last().end + 600L, end).coerceAtLeast(syllables.last().end), syllables = syllables)
     }
 
     /**
@@ -60,8 +104,8 @@ object OwnLyrics {
         val last = (0 until same - first).firstOrNull { old[old.lastIndex - it].text != new[new.lastIndex - it].text } ?: (same - first)
         return new.mapIndexed { i, line ->
             when {
-                i < first -> line.copy(start = old[i].start)
-                i >= new.size - last -> line.copy(start = old[i - new.size + old.size].start)
+                i < first -> line.copy(start = old[i].start, words = old[i].words)
+                i >= new.size - last -> old[i - new.size + old.size].let { line.copy(start = it.start, words = it.words) }
                 else -> line
             }
         }

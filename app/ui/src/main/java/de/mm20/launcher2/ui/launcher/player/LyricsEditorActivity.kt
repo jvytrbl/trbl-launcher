@@ -164,7 +164,7 @@ private fun LyricsEditorPage(onClose: () -> Unit) {
         scope.launch {
             val read = withContext(Dispatchers.IO) { readText(context, uri) }
             if (read.isNullOrBlank()) viewModel.hasFailed = true
-            else { viewModel.hasFailed = false; state.text = read }
+            else { viewModel.hasFailed = false; if (state.takeIn(read, isPiece = false)) viewModel.save() }
         }
     }
 
@@ -188,7 +188,7 @@ private fun LyricsEditorPage(onClose: () -> Unit) {
             onPaste = {
                 val pasted = context.getSystemService(ClipboardManager::class.java)?.primaryClip
                     ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                if (pasted.isNotBlank()) state.text = if (state.text.isBlank()) pasted else state.text.trimEnd() + "\n" + pasted
+                if (pasted.isNotBlank() && state.takeIn(pasted, isPiece = true)) viewModel.save()
             },
             onFile = { pickFile.launch(arrayOf("*/*")) },
             onRemove = { viewModel.save(null, then = onClose) },
@@ -266,6 +266,10 @@ internal fun LyricsEditorContent(
                     GlassButton(null, onClose, icon = R.drawable.close_24px, description = stringResource(R.string.player_close))
                 }
                 if (hasFailed) Note(stringResource(R.string.lyrics_own_failed))
+                val received = state.received
+                if (received != null && hasSong && !hasFailed && state.step == LyricsEditorState.Step.Check) {
+                    Note(stringResource(R.string.lyrics_own_received, received.first, received.second))
+                }
                 if (!hasSong) Note(stringResource(R.string.lyrics_own_nothing_plays))
                 else if (isOtherSong && state.step != LyricsEditorState.Step.Text) Note(stringResource(R.string.lyrics_own_other_song, title))
                 when (state.step) {

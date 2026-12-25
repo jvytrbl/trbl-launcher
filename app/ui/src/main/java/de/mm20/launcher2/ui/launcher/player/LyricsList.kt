@@ -276,7 +276,7 @@ private fun LyricsLine(
                 val result = layout ?: return@drawWithContent
                 if (activeness > 0f && words.isNotEmpty()) {
                     val now = position()
-                    for (word in words) drawWord(word, now, activeness, glowStrength)
+                    for (word in words) drawWord(word, now, activeness, if (isActive) 1f else activeness, glowStrength)
                 } else if (!isSynced) {
                     drawText(result, color = Color.White, alpha = 0.92f)
                 } else {
@@ -362,10 +362,11 @@ private fun splitWords(
     }
 }
 
-private fun DrawScope.drawWord(word: Word, position: Long, activeness: Float, glowStrength: Float) {
+/** @param brightness of what is sung: at once when the line begins, or its first word would look late */
+private fun DrawScope.drawWord(word: Word, position: Long, activeness: Float, brightness: Float, glowStrength: Float) {
     val duration = (word.end - word.start).coerceAtLeast(1)
     val time = ((position - word.start).toFloat() / duration).coerceIn(0f, 1f)
-    val sung = Color.White.copy(alpha = DimAlpha + (1f - DimAlpha) * activeness)
+    val sung = Color.White.copy(alpha = DimAlpha + (1f - DimAlpha) * brightness)
     val unsung = Color.White.copy(alpha = DimAlpha)
     // Long notes glow more
     val glow = sin(time * PI).toFloat() * (0.35f + duration / 1500f).coerceAtMost(1f) * activeness * glowStrength
