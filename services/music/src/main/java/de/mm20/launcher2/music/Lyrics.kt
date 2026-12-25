@@ -5,8 +5,11 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.StringReader
 
-/** @param isSynced whether the lines have times */
-data class Lyrics(val lines: List<Line>, val isSynced: Boolean) {
+/**
+ * @param isSynced whether the lines have times
+ * @param isOwn whether somebody has added them on this phone
+ */
+data class Lyrics(val lines: List<Line>, val isSynced: Boolean, val isOwn: Boolean = false) {
 
     /** All times are in milliseconds. */
     data class Line(

@@ -88,7 +88,7 @@ internal class LyricsRepositoryImpl(context: Context) : LyricsRepository, Backup
     }
 
     override suspend fun getLyrics(track: Track): Lyrics? = withContext(Dispatchers.IO) {
-        own.read(track)?.let { OwnLyrics.parse(it) }?.let { return@withContext it }
+        own.read(track)?.let { OwnLyrics.parse(it) }?.let { return@withContext it.copy(isOwn = true) }
         mutex.withLock {
             val file = File(cacheDir, cacheKey(track))
             val cached = readCache(file)

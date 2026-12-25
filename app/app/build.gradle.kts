@@ -34,8 +34,8 @@ android {
         applicationId = "com.jvytrbl.launcher"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = System.getenv("VERSION_CODE_OVERRIDE")?.toIntOrNull() ?: 2026122517
-        versionName = "1.0.0-beta17"
+        versionCode = System.getenv("VERSION_CODE_OVERRIDE")?.toIntOrNull() ?: 2026122518
+        versionName = "1.0.0-beta18"
         signingConfig = signingConfigs.getByName("debug")
     }
 

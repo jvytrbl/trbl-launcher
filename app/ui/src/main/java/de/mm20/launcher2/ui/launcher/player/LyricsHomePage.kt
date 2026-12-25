@@ -193,7 +193,7 @@ internal fun LyricsHomeContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = top + 24.dp, start = 32.dp, end = 32.dp),
+                    .padding(top = top + 24.dp, start = 72.dp, end = 72.dp),
             )
 
             val lyricsTop = top + 56.dp
@@ -226,6 +226,12 @@ internal fun LyricsHomeContent(
                             ) else Modifier
                         )
                 ) { LyricsMessage(state, onAddLyrics) }
+            }
+            if ((lyrics as? LyricsState.Found)?.lyrics?.isOwn == true) {
+                GlassButton(
+                    null, onAddLyrics, icon = R.drawable.edit_24px, description = stringResource(R.string.lyrics_own_adjust),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = top + 10.dp, end = 14.dp),
+                )
             }
             if (canMatch) {
                 GlassButton(

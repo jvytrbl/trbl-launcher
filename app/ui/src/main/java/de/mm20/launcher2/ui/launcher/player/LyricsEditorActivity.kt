@@ -1,5 +1,14 @@
 package de.mm20.launcher2.ui.launcher.player
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -162,6 +171,7 @@ private fun LyricsEditorPage(onClose: () -> Unit) {
             isPlaying = playbackState == PlaybackState.Playing,
             position = { position },
             exactPosition = { clock?.currentPosition() ?: position },
+            songEnd = song?.duration,
             onClose = onClose,
             onPaste = {
                 val pasted = context.getSystemService(ClipboardManager::class.java)?.primaryClip
@@ -210,6 +220,7 @@ internal fun LyricsEditorContent(
     position: () -> Long = { 0L },
     /** Not the one of the last frame, which can be a little old */
     exactPosition: () -> Long = position,
+    songEnd: Long? = null,
     onClose: () -> Unit = {},
     onPaste: () -> Unit = {},
     onFile: () -> Unit = {},
@@ -247,8 +258,8 @@ internal fun LyricsEditorContent(
                 else if (isOtherSong && state.step != LyricsEditorState.Step.Text) Note(stringResource(R.string.lyrics_own_other_song, title))
                 when (state.step) {
                     LyricsEditorState.Step.Text -> TextStep(state, hasSong, hasOwn, onPaste, onFile, onRemove, onNext, onSavePlain)
-                    LyricsEditorState.Step.Tap -> TapStep(state, isOtherSong, isPlaying, exactPosition, onPlayFrom, onTogglePause, onAllTapped)
-                    LyricsEditorState.Step.Check -> CheckStep(state, isOtherSong, isPlaying, position, onPlayFrom, onTogglePause, onDone)
+                    LyricsEditorState.Step.Tap -> TapStep(state, isOtherSong, isPlaying, exactPosition, songEnd, onPlayFrom, onTogglePause, onAllTapped)
+                    LyricsEditorState.Step.Check -> CheckStep(state, isOtherSong, isPlaying, position, exactPosition, onPlayFrom, onTogglePause, onDone)
                 }
             }
         }
@@ -293,7 +304,7 @@ private fun ColumnScope.TextStep(
 
 @Composable
 private fun ColumnScope.TapStep(
-    state: LyricsEditorState, isOtherSong: Boolean, isPlaying: Boolean, position: () -> Long,
+    state: LyricsEditorState, isOtherSong: Boolean, isPlaying: Boolean, position: () -> Long, songEnd: Long?,
     onPlayFrom: (Long) -> Unit, onTogglePause: () -> Unit, onAllTapped: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -302,7 +313,7 @@ private fun ColumnScope.TapStep(
     val currentPosition by rememberUpdatedState(position)
     val currentOnAllTapped by rememberUpdatedState(onAllTapped)
     fun tap() {
-        val isLast = state.tap(currentPosition())
+        val isLast = state.tap(currentPosition(), songEnd)
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         if (isLast) currentOnAllTapped()
     }
@@ -353,41 +364,110 @@ private fun ColumnScope.TapStep(
             stringResource(R.string.lyrics_own_undo), { onPlayFrom(state.undo()) },
             Modifier.weight(1f), enabled = state.isTapping && state.next > 0 && !isOtherSong,
         )
-        GlassButton(stringResource(R.string.lyrics_own_edit), { state.step = LyricsEditorState.Step.Text }, Modifier.weight(1f))
+        GlassButton(
+            stringResource(R.string.lyrics_own_missed), { if (state.miss(songEnd)) onAllTapped() },
+            Modifier.weight(1f), enabled = canTap,
+        )
     }
+    if (state.isTapping && state.next > 0) GlassButton(
+        stringResource(R.string.lyrics_own_stop), { state.finish(songEnd); onAllTapped() }, Modifier.fillMaxWidth(),
+    ) else GlassButton(stringResource(R.string.lyrics_own_edit), { state.step = LyricsEditorState.Step.Text }, Modifier.fillMaxWidth())
 }
 
 @Composable
 private fun ColumnScope.CheckStep(
-    state: LyricsEditorState, isOtherSong: Boolean, isPlaying: Boolean, position: () -> Long,
+    state: LyricsEditorState, isOtherSong: Boolean, isPlaying: Boolean, position: () -> Long, exactPosition: () -> Long,
     onPlayFrom: (Long) -> Unit, onTogglePause: () -> Unit, onDone: () -> Unit,
 ) {
-    val lyrics = remember(state.lines, state.shift) { OwnLyrics.parse(state.result()) }
-    Text(stringResource(R.string.lyrics_own_check), style = MaterialTheme.typography.titleMedium)
-    Box(Modifier.weight(1f).fillMaxWidth().glassPanel(RoundedCornerShape(28.dp))) {
-        if (lyrics != null) LyricsList(
-            lyrics = lyrics, position = position, fontSize = 28.sp, focus = 0.42f, horizontalPadding = 20.dp, spacing = 14.dp,
-            onLineClick = { if (!isOtherSong) onPlayFrom(it.start) },
-            centered = true,
-            modifier = Modifier.fillMaxSize().fadeEdges(40.dp, 40.dp),
+    val selected = state.selected
+    val current by remember(state) {
+        derivedStateOf { state.lines.indices.lastOrNull { state.startOf(it) <= position() } ?: -1 }
+    }
+    val list = rememberLazyListState()
+    // Follows the song, except while one line is adjusted
+    LaunchedEffect(current, selected) {
+        val to = if (selected >= 0) selected else current
+        if (to >= 0 && !list.isScrollInProgress) list.animateScrollToItem((to - 2).coerceAtLeast(0))
+    }
+    // Every move is heard at once: the song goes back to just before the line
+    var moves by remember { mutableIntStateOf(0) }
+    val currentOnPlayFrom by rememberUpdatedState(onPlayFrom)
+    LaunchedEffect(moves) {
+        if (moves == 0 || state.selected < 0 || isOtherSong) return@LaunchedEffect
+        delay(450)
+        currentOnPlayFrom((state.startOf(state.selected) - ListenBefore).coerceAtLeast(0L))
+    }
+
+    Text(
+        stringResource(if (state.estimated.isEmpty()) R.string.lyrics_own_check else R.string.lyrics_own_check_estimated),
+        style = MaterialTheme.typography.titleMedium,
+    )
+    LazyColumn(
+        state = list,
+        modifier = Modifier.weight(1f).fillMaxWidth().glassPanel(RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)),
+        contentPadding = PaddingValues(8.dp),
+    ) {
+        itemsIndexed(state.lines) { i, line ->
+            val isSelected = i == selected
+            val isGuess = i in state.estimated
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.White.copy(alpha = if (isSelected) 0.2f else 0f))
+                    .selectable(isSelected, role = Role.RadioButton) {
+                        state.selected = if (isSelected) -1 else i
+                        if (!isSelected && !isOtherSong) onPlayFrom((state.startOf(i) - ListenBefore).coerceAtLeast(0L))
+                    }
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    (if (isGuess) "≈ " else "") + time(state.startOf(i)),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = if (isGuess) Guess else Color.White.copy(alpha = 0.65f),
+                    modifier = Modifier.width(66.dp).padding(top = 3.dp),
+                )
+                Text(
+                    line.text, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = if (i == current) 1f else 0.55f), modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+    Text(
+        if (selected < 0) stringResource(R.string.lyrics_own_all_lines, "%+.1f s".format(state.shift / 1000f))
+        else stringResource(R.string.lyrics_own_this_line, time(state.startOf(selected))),
+        style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val earlier = stringResource(R.string.lyrics_own_earlier)
+        val later = stringResource(R.string.lyrics_own_later)
+        for (by in longArrayOf(-500, -100, 100, 500)) GlassButton(
+            "%+.1f".format(by / 1000f), { state.moveBy(by); moves++ }, Modifier.weight(1f),
+            description = if (by < 0) earlier else later,
         )
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassButton(stringResource(R.string.lyrics_own_earlier), { state.shiftBy(-100) }, Modifier.weight(1f))
-        Text("%+.1f s".format(state.shift / 1000f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(0.6f))
-        GlassButton(stringResource(R.string.lyrics_own_later), { state.shiftBy(100) }, Modifier.weight(1f))
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PlayButton(isPlaying, onTogglePause)
+        if (selected >= 0) GlassButton(
+            stringResource(R.string.lyrics_own_now), { state.moveTo(exactPosition() - LyricsEditorState.Reaction) },
+            Modifier.weight(1f), enabled = !isOtherSong,
+        ) else GlassButton(stringResource(R.string.lyrics_own_edit), { state.step = LyricsEditorState.Step.Text }, Modifier.weight(1f))
         GlassButton(
             stringResource(R.string.lyrics_own_redo),
-            { val now = position() - state.shift; onPlayFrom(state.startTapping(state.lines.indexOfLast { (it.start ?: 0L) <= now }.coerceAtLeast(0))) },
+            { onPlayFrom(state.startTapping(if (selected >= 0) selected else current.coerceAtLeast(0))) },
             Modifier.weight(1f), enabled = !isOtherSong,
         )
-        GlassButton(stringResource(R.string.lyrics_own_edit), { state.step = LyricsEditorState.Step.Text }, Modifier.weight(0.7f))
     }
     GlassButton(stringResource(R.string.lyrics_own_done), onDone, Modifier.fillMaxWidth(), isMain = true)
 }
+
+/** How long the song is heard before the line that is adjusted */
+private const val ListenBefore = 2000L
+private val Guess = Color(0xFFFFC978)
+
+private fun time(ms: Long) = "%d:%02d.%d".format(ms / 60_000, ms / 1000 % 60, ms / 100 % 10)
 
 @Composable
 private fun PlayButton(isPlaying: Boolean, onClick: () -> Unit) = GlassButton(

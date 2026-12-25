@@ -68,6 +68,41 @@ object OwnLyrics {
     }
 
     /**
+     * Gives the lines without a time one that is likely, between those that have one: longer lines
+     * take longer. After the last known one, they go on at the speed of the others.
+     */
+    fun estimate(lines: List<OwnLine>, songEnd: Long? = null): List<OwnLine> {
+        val known = lines.indices.filter { lines[it].start != null }
+        if (known.isEmpty() || known.size == lines.size) return lines
+        // Up to the beginning of each line, how much is sung
+        val before = lines.runningFold(0f) { sum, line -> sum + line.text.length + 6 }
+        val speeds = known.zipWithNext { a, b -> (lines[b].start!! - lines[a].start!!) / (before[b] - before[a]) }.filter { it > 0 }.sorted()
+        // The middle one, as pauses would make all of them slow
+        val speed = speeds.getOrNull(speeds.size / 2) ?: 90f
+        return lines.mapIndexed { i, line ->
+            if (line.start != null) return@mapIndexed line
+            val left = known.lastOrNull { it < i }
+            val right = known.firstOrNull { it > i }
+            val start = when {
+                left != null && right != null -> {
+                    val part = (before[i] - before[left]) / (before[right] - before[left])
+                    lines[left].start!! + ((lines[right].start!! - lines[left].start!!) * part).toLong()
+                }
+                left != null -> {
+                    val end = lines[left].start!! + (speed * (before[i] - before[left])).toLong()
+                    if (songEnd != null && songEnd > lines[left].start!!) {
+                        // All of the rest has to fit before the song ends
+                        val room = (songEnd - lines[left].start!!) / (before.last() - before[left])
+                        lines[left].start!! + (minOf(speed, room) * (before[i] - before[left])).toLong()
+                    } else end
+                }
+                else -> lines[right!!].start!! - (speed * (before[right] - before[i])).toLong()
+            }
+            line.copy(start = start.coerceAtLeast(0L))
+        }
+    }
+
+    /**
      * Nobody taps every word, so they are spread over the time of the line: longer words take longer,
      * and a line is not sung slower only because a pause follows.
      */

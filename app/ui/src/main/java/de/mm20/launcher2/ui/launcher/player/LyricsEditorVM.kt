@@ -51,10 +51,26 @@ internal class LyricsEditorState {
         if (new.isEmpty()) return false
         load(new)
         shift = 0
+        selected = -1
+        estimated = emptySet()
         next = new.indexOfFirst { it.start == null }.coerceAtLeast(0)
         isTapping = false
         step = if (new.all { it.start != null }) Step.Check else Step.Tap
         return true
+    }
+
+    /** The lines whose time is only an estimate, because their moment was missed */
+    var estimated by mutableStateOf(emptySet<Int>())
+        private set
+
+    /** The one line that is adjusted, or -1 for all of them together */
+    var selected by mutableIntStateOf(-1)
+
+    /** Opens lyrics that already have their times, to adjust them */
+    fun check() {
+        if (lines.isEmpty() || lines.any { it.start == null }) return
+        selected = -1
+        step = Step.Check
     }
 
     /** @return where the song has to go, a little before the line, to find the way in */
@@ -63,24 +79,77 @@ internal class LyricsEditorState {
         next = from.coerceIn(0, lines.lastIndex.coerceAtLeast(0))
         step = Step.Tap
         isTapping = true
-        val before = if (next == 0) return 0L else lines[next].start ?: lines[next - 1].start ?: 0L
+        selected = -1
+        if (next == 0) return 0L
+        val before = lines[next].start ?: lastStart() ?: 0L
         return (before - LeadIn).coerceAtLeast(0L)
     }
 
+    private fun lastStart() = lines.take(next).lastOrNull { it.start != null }?.start
+
     /** @return true if that was the last line */
-    fun tap(position: Long): Boolean {
+    fun tap(position: Long, songEnd: Long? = null): Boolean {
         if (!isTapping || next > lines.lastIndex) return false
-        val start = maxOf(position - Reaction, (lines.getOrNull(next - 1)?.start ?: -MinGap) + MinGap, 0L)
-        lines = lines.mapIndexed { i, line -> if (i == next) line.copy(start = start) else line }
+        setStart(next, maxOf(position - Reaction, (lastStart() ?: -MinGap) + MinGap, 0L))
+        return goOn(songEnd)
+    }
+
+    /** The moment of this line was missed. It gets a time from the ones around it. */
+    fun miss(songEnd: Long? = null): Boolean {
+        if (!isTapping || next > lines.lastIndex) return false
+        setStart(next, null)
+        return goOn(songEnd)
+    }
+
+    private fun goOn(songEnd: Long?): Boolean {
         next++
         if (next <= lines.lastIndex) return false
-        next = lines.lastIndex
-        isTapping = false
-        step = Step.Check
+        finish(songEnd)
         return true
     }
 
+    /** Ends tapping, also in the middle: the lines after it keep their times, or get estimated ones */
+    fun finish(songEnd: Long? = null) {
+        // Old times that are now before what was just tapped cannot be right anymore
+        val last = lastStart() ?: -1L
+        val kept = lines.mapIndexed { i, l -> if (i >= next && (l.start ?: 0L) <= last) l.copy(start = null) else l }
+        if (kept.all { it.start == null }) {
+            // Nothing to go by: from the beginning
+            next = 0
+            isTapping = false
+            return
+        }
+        estimated = estimated.filter { it >= next && kept.getOrNull(it)?.start != null }.toSet() + kept.indices.filter { kept[it].start == null }
+        lines = OwnLyrics.estimate(kept, songEnd)
+        next = next.coerceAtMost(lines.lastIndex)
+        isTapping = false
+        selected = -1
+        step = Step.Check
+    }
+
+    private fun setStart(index: Int, start: Long?) {
+        lines = lines.mapIndexed { i, line -> if (i == index) line.copy(start = start) else line }
+    }
+
     fun undo(): Long = startTapping(next - 1)
+
+    /** When a line begins, with the shift of all lines */
+    fun startOf(index: Int): Long = ((lines.getOrNull(index)?.start ?: 0L) + shift).coerceAtLeast(0L)
+
+    /** Moves the selected line, or all of them. A line stays between the ones around it. */
+    fun moveBy(by: Long) {
+        if (selected < 0) shiftBy(by) else moveTo(startOf(selected) + by)
+    }
+
+    /** The selected line begins at [position] */
+    fun moveTo(position: Long) {
+        val index = selected
+        if (index !in lines.indices) return
+        val from = (lines.getOrNull(index - 1)?.start ?: -MinGap) + MinGap
+        val to = (lines.getOrNull(index + 1)?.start ?: Long.MAX_VALUE) - MinGap
+        setStart(index, (position - shift).coerceAtMost(to).coerceAtLeast(maxOf(from, 0L)))
+        estimated = estimated - index
+    }
 
     fun shiftBy(by: Long) { shift = (shift + by).coerceIn(-5000L, 5000L) }
 
@@ -123,7 +192,11 @@ class LyricsEditorVM : ViewModel(), KoinComponent {
                 emptyList()
             }
             hasOwn = own != null
-            if (state.text.isBlank()) state.load(lines)
+            if (state.text.isBlank()) {
+                state.load(lines)
+                // Back to where it was left, to make it better
+                if (own != null) state.check()
+            }
             song = track
         }
     }
