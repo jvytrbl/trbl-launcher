@@ -1,5 +1,15 @@
 package de.mm20.launcher2.ui.settings.icons
 
+import de.mm20.launcher2.ui.component.LocalIconShape
+import de.mm20.launcher2.preferences.ui.IconLook
+import de.mm20.launcher2.icons.VectorLayer
+import de.mm20.launcher2.icons.StaticLauncherIcon
+import de.mm20.launcher2.icons.ColorLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -116,6 +126,10 @@ fun IconsSettingsScreen() {
                         viewModel.setShowLabels(it)
                     }
                 )
+            }
+        }
+        item {
+            PreferenceCategory(title = stringResource(R.string.preference_category_app_list)) {
                 SwitchPreference(
                     title = stringResource(R.string.preference_grid_list_style),
                     summary = stringResource(R.string.preference_grid_list_style_summary),
@@ -168,39 +182,38 @@ fun IconsSettingsScreen() {
                         }
                     }
                 }
-                IconShapePreference(
-                    title = stringResource(R.string.preference_icon_shape),
-                    summary = getShapeName(iconShape),
-                    value = iconShape,
-                    onValueChanged = {
-                        viewModel.setIconShape(it)
+                IconLookPreference(icons?.look) { viewModel.setLook(context, it) }
+                // The smoky circle is always round
+                AnimatedVisibility(icons?.look == IconLook.Original || icons?.look == IconLook.Themed) {
+                    Column {
+                        IconShapePreference(
+                            title = stringResource(R.string.preference_icon_shape),
+                            summary = getShapeName(iconShape),
+                            value = iconShape,
+                            onValueChanged = {
+                                viewModel.setIconShape(it)
+                            }
+                        )
+                        SwitchPreference(
+                            title = stringResource(R.string.preference_enforce_icon_shape),
+                            summary = stringResource(R.string.preference_enforce_icon_shape_summary),
+                            value = icons?.adaptify == true,
+                            onValueChanged = {
+                                viewModel.setAdaptifyLegacyIcons(it)
+                            }
+                        )
                     }
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.preference_enforce_icon_shape),
-                    summary = stringResource(R.string.preference_enforce_icon_shape_summary),
-                    value = icons?.adaptify == true,
-                    onValueChanged = {
-                        viewModel.setAdaptifyLegacyIcons(it)
-                    }
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.preference_themed_icons),
-                    summary = stringResource(R.string.preference_themed_icons_summary),
-                    value = icons?.themedIcons == true,
-                    onValueChanged = {
-                        viewModel.setThemedIcons(it)
-                    }
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.preference_force_themed_icons),
-                    summary = stringResource(R.string.preference_force_themed_icons_summary),
-                    value = icons?.forceThemed == true,
-                    enabled = icons?.themedIcons == true,
-                    onValueChanged = {
-                        viewModel.setForceThemedIcons(it)
-                    }
-                )
+                }
+                AnimatedVisibility(icons?.look == IconLook.Themed) {
+                    SwitchPreference(
+                        title = stringResource(R.string.preference_force_themed_icons),
+                        summary = stringResource(R.string.preference_force_themed_icons_summary),
+                        value = icons?.forceThemed == true,
+                        onValueChanged = {
+                            viewModel.setForceThemedIcons(it)
+                        }
+                    )
+                }
                 val iconPack by remember {
                     derivedStateOf { installedIconPacks.firstOrNull { it.packageName == icons?.iconPack } }
                 }
@@ -503,4 +516,66 @@ private fun getShapeName(shape: IconShape?): String? {
             else -> return null
         }
     )
+}
+/** The three looks side by side, each on an example */
+@Composable
+internal fun IconLookPreference(value: IconLook?, onValueChanged: (IconLook) -> Unit) {
+    val symbol = remember { StaticLauncherIcon(foregroundLayer = VectorLayer(R.drawable.music_note_24px), backgroundLayer = ColorLayer(0)) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceBright, MaterialTheme.shapes.extraSmall)
+            .padding(16.dp),
+    ) {
+        Text(stringResource(R.string.preference_icon_look), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Row(
+            Modifier.padding(top = 12.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (look in IconLook.entries) {
+                val isSelected = look == value
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                        .selectable(isSelected, role = Role.RadioButton) { onValueChanged(look) }
+                        .padding(vertical = 16.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (look == IconLook.Original) Box(
+                        Modifier
+                            .size(48.dp)
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF8A3D), Color(0xFFE0357A))), LocalIconShape.current),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(painterResource(R.drawable.music_note_24px), null, tint = Color.White) }
+                    else ShapedLauncherIcon(size = 48.dp, icon = { symbol }, smoke = look == IconLook.Smoke)
+                    Text(
+                        stringResource(
+                            when (look) {
+                                IconLook.Original -> R.string.preference_icon_look_original
+                                IconLook.Themed -> R.string.preference_icon_look_themed
+                                IconLook.Smoke -> R.string.preference_icon_look_smoke
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            }
+        }
+        if (value != null) Text(
+            stringResource(
+                when (value) {
+                    IconLook.Original -> R.string.preference_icon_look_original_summary
+                    IconLook.Themed -> R.string.preference_icon_look_themed_summary
+                    IconLook.Smoke -> R.string.preference_icon_look_smoke_summary
+                }
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+    }
 }

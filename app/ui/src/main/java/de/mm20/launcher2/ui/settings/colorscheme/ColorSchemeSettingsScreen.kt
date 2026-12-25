@@ -392,6 +392,7 @@ fun ColorSchemeSettingsScreen(themeId: UUID) {
                     Icon(painterResource(R.drawable.edit_24px), null)
                 }
                 ShapedLauncherIcon(
+                    smoke = false,
                     size = 48.dp,
                     icon = {
                         StaticLauncherIcon(
@@ -644,6 +645,7 @@ fun ColorSchemeSettingsScreen(themeId: UUID) {
                 },
             ) {
                 ShapedLauncherIcon(
+                    smoke = false,
                     badge = { Badge() },
                     size = 48.dp,
                 )

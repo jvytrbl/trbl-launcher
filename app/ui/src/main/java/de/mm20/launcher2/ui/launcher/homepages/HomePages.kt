@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.ui.component.LocalSmokeIcons
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.currentCoroutineContext
@@ -1019,11 +1020,7 @@ private fun dockShown(page: Int, offset: Float): Float = (page + offset).coerceI
 private fun rememberIcon(app: Application, size: Dp): State<LauncherIcon?> {
     val iconService: IconService = koinInject()
     val sizePx = size.toPixels().toInt()
-    val smoke by HomeIconStyle.smoke.collectAsStateWithLifecycle()
-    val flow = remember(app.key, sizePx, smoke) {
-        if (smoke) iconService.getMonochromeIcon(app, sizePx).map { it?.let(::smokeFallback) }
-        else iconService.getIcon(app, sizePx)
-    }
+    val flow = remember(app.key, sizePx) { iconService.getIcon(app, sizePx) }
     return flow.collectAsStateWithLifecycle(null)
 }
 
@@ -1256,7 +1253,7 @@ private fun Cell(
     geometry: Geometry,
     onOpenFolder: (HomeSlot) -> Unit,
     modifier: Modifier,
-    showLabel: Boolean = true,
+    showLabel: Boolean = LocalGridSettings.current.showLabels,
 ) {
     // Each cell looks for itself: only those that change are drawn anew while the finger moves
     val hidden by remember(slot, drag) { derivedStateOf { drag.hides(slot) } }
@@ -1380,7 +1377,7 @@ private fun AppCell(
             .semantics { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        HomeIcon(
+        ShapedLauncherIcon(
             modifier = Modifier.onPlaced { placed[0] = it },
             size = iconSize,
             icon = { icon },
@@ -1393,7 +1390,7 @@ private fun AppCell(
 @Composable
 private fun FolderIcon(folder: HomeItem.Folder, apps: Map<String, Application>, iconSize: Dp) {
     val shape = RoundedCornerShape(iconSize * 0.34f)
-    val smoke by HomeIconStyle.smoke.collectAsStateWithLifecycle()
+    val smoke = LocalSmokeIcons.current
     Box(
         Modifier
             .asPicture()
@@ -1529,7 +1526,7 @@ private fun FolderPanel(
                         .graphicsLayer { alpha = if (key == draggedKey) 0f else 1f },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (app != null) AppCell(app, iconSize, showLabel = true)
+                    if (app != null) AppCell(app, iconSize, showLabel = LocalGridSettings.current.showLabels)
                 }
             }
         }
@@ -1539,7 +1536,7 @@ private fun FolderPanel(
 @Composable
 private fun MiniIcon(app: Application, size: Dp) {
     val icon by rememberIcon(app, size)
-    HomeIcon(size = size, icon = { icon }, bare = true)
+    MiniAppIcon(size = size, icon = { icon })
 }
 
 @Composable
@@ -1547,7 +1544,7 @@ private fun ItemIcon(item: HomeItem, apps: Map<String, Application>, size: Dp) {
     when (item) {
         is HomeItem.App -> apps[item.key]?.let { app ->
             val icon by rememberIcon(app, size)
-            HomeIcon(size = size, icon = { icon })
+            ShapedLauncherIcon(size = size, icon = { icon })
         }
 
         is HomeItem.Folder -> FolderIcon(item, apps, size)

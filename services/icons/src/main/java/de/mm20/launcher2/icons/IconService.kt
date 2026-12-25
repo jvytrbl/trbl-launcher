@@ -1,5 +1,8 @@
 package de.mm20.launcher2.icons
 
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import de.mm20.launcher2.preferences.ui.IconLook
 import de.mm20.launcher2.icons.transformations.RoundSquareIconTransformation
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -113,6 +116,8 @@ class IconService internal constructor(
         scope.launch {
             settings.distinctUntilChanged().collectLatest { settings ->
                 iconPacksUpdated.collectLatest {
+                    // Before the others, so that no icon is loaded for the wrong look first
+                    isSmoke.value = settings.look == IconLook.Smoke
                     monoProviders.value = buildProviders(settings.iconPack, themed = true)
                     monoTransformations.value = listOfNotNull(
                         SymbolTransformation(context.resources),
@@ -183,7 +188,9 @@ class IconService internal constructor(
         }
     }
 
-    /** Providers and transformations for one-colour icons, used by the home pages whatever the icon settings */
+    private val isSmoke = MutableStateFlow(false)
+
+    /** Providers and transformations for one-colour icons */
     private val monoProviders: MutableStateFlow<List<IconProvider>> = MutableStateFlow(listOf())
     private val monoTransformations: MutableStateFlow<List<LauncherIconTransformation>> = MutableStateFlow(listOf())
 
@@ -203,15 +210,15 @@ class IconService internal constructor(
     }
 
     /**
-     * Like [getIcon], but always the one-colour version of the icon: the app's own monochrome
-     * icon, or a silhouette made from its normal icon when it has none.
+     * The one-colour version of the icon: the app's own monochrome icon, or a silhouette made from
+     * its normal icon when it has none.
      */
-    fun getMonochromeIcon(searchable: SavableSearchable, size: Int): Flow<LauncherIcon?> {
+    private fun getMonochromeIcon(searchable: SavableSearchable, size: Int): Flow<LauncherIcon?> {
         if (searchable is Application && searchable.isPrivate) {
-            return monoTransformations.map { searchable.getPlaceholderIcon(context).transform(it) }
+            return monoTransformations.map { smokeSymbol(searchable.getPlaceholderIcon(context).transform(it)) }
         }
         return combine(getCustomIcon(searchable), monoProviders, monoTransformations) { ci, pr, tr ->
-            if (pr.isEmpty()) null else resolveIcon(searchable, pr, tr, size, ci)
+            if (pr.isEmpty()) null else resolveIcon(searchable, pr, tr, size, ci)?.let(::smokeSymbol)
         }
     }
 
@@ -225,7 +232,16 @@ class IconService internal constructor(
      * @param size The size of the icon in pixels
      * @return A [Flow] of the icon. The flow will emit `null` if the icon cannot be loaded.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun getIcon(searchable: SavableSearchable, size: Int): Flow<LauncherIcon?> {
+        // Only apps have symbols: the picture of a contact, for example, must stay a picture
+        if (searchable !is Application) return getColoredIcon(searchable, size)
+        return isSmoke.flatMapLatest {
+            if (it) getMonochromeIcon(searchable, size) else getColoredIcon(searchable, size)
+        }
+    }
+
+    private fun getColoredIcon(searchable: SavableSearchable, size: Int): Flow<LauncherIcon?> {
         if (searchable is Application && searchable.isPrivate) {
             return transformations.map {
                 searchable.getPlaceholderIcon(context).transform(it)

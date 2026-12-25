@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.ui.component.isSymbol
+import de.mm20.launcher2.ui.component.LocalSmokeIcons
 import de.mm20.launcher2.ui.glass.GlassStyle
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.foundation.layout.requiredSize
@@ -31,18 +33,19 @@ import de.mm20.launcher2.ui.component.ShapedLauncherIcon
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Whether the home pages, dock and folders show smoke mono icons, or the apps' own colours */
+/** Whether other apps' widgets get smoky colours, and glass behind their cards */
 object HomeIconStyle {
     private const val PREFS = "home_pages"
-    private const val KEY = "smoke_icons"
-    private val _smoke = MutableStateFlow(true)
-    val smoke: StateFlow<Boolean> = _smoke
     private const val WIDGETS_KEY = "smoke_widgets"
     private val _smokeWidgets = MutableStateFlow(true)
-
-    /** Whether other apps' widgets get smoky colours, and glass behind their cards */
     val smokeWidgets: StateFlow<Boolean> = _smokeWidgets
-    private var context: Context? = null
+    private var isLoaded = false
+
+    fun init(context: Context) {
+        if (isLoaded) return
+        isLoaded = true
+        _smokeWidgets.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(WIDGETS_KEY, true)
+    }
 
     fun setWidgets(context: Context, smoke: Boolean) {
         init(context)
@@ -50,17 +53,12 @@ object HomeIconStyle {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(WIDGETS_KEY, smoke) }
     }
 
-    fun init(context: Context) {
-        if (this.context != null) return
-        this.context = context.applicationContext
-        _smoke.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
-        _smokeWidgets.value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(WIDGETS_KEY, true)
-    }
-
-    fun set(context: Context, smoke: Boolean) {
-        init(context)
-        _smoke.value = smoke
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY, smoke) }
+    /** Until beta 16, the pages had their own switch for smoke icons. True once, if it was off. */
+    internal fun wasSmokeTurnedOff(context: Context): Boolean {
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val wasOn = preferences.getBoolean("smoke_icons", true)
+        preferences.edit { remove("smoke_icons") }
+        return !wasOn
     }
 }
 
@@ -70,27 +68,14 @@ private val SmokeRim = Color.White.copy(alpha = 0.24f)
 private val SmokeSymbol = Pair(Color.White, Color.Transparent)
 private val SmokeBadge = Pair(Color.White, Color.Black)
 
-/**
- * An icon on the home pages. In smoke mono, the app's one-colour symbol in white on a dark
- * circle; [bare] leaves out the circle, for the small icons inside a folder.
- */
+/** An app's symbol in white on a dark circle */
 @Composable
-internal fun HomeIcon(
+internal fun SmokeIcon(
     icon: () -> LauncherIcon?,
     size: Dp,
     modifier: Modifier = Modifier,
     badge: () -> Badge? = { null },
-    bare: Boolean = false,
 ) {
-    val smoke by HomeIconStyle.smoke.collectAsStateWithLifecycle()
-    if (!smoke) {
-        ShapedLauncherIcon(modifier = modifier, size = size, icon = icon, badge = badge)
-        return
-    }
-    if (bare) {
-        ShapedLauncherIcon(modifier = modifier, size = size, icon = icon, shape = CircleShape, themeColors = SmokeSymbol)
-        return
-    }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
       // A little larger, for the shadow
       Box(Modifier.requiredSize(size + 14.dp).asPicture(), contentAlignment = Alignment.Center) {
@@ -118,6 +103,16 @@ internal fun HomeIcon(
     }
 }
 
+/** The small icons inside a folder: without the circle, if they are symbols */
+@Composable
+internal fun MiniAppIcon(icon: () -> LauncherIcon?, size: Dp, modifier: Modifier = Modifier) {
+    if (LocalSmokeIcons.current && icon().isSymbol()) {
+        ShapedLauncherIcon(modifier = modifier, size = size, icon = icon, shape = CircleShape, themeColors = SmokeSymbol)
+    } else {
+        ShapedLauncherIcon(modifier = modifier, size = size, icon = icon)
+    }
+}
+
 /**
  * On slow phones, draws the element once and then moves it as a picture. For small things made of
  * several layers: a picture of a whole page takes such a phone longer than what is on it.
@@ -127,20 +122,3 @@ internal fun Modifier.asPicture() = graphicsLayer {
     else CompositingStrategy.Auto
 }
 
-/**
- * An app with no one-colour icon gets a silhouette made from its normal icon, which fills the
- * whole circle. Only its front layer is kept, smaller, so it reads as a symbol like the others.
- */
-internal fun smokeFallback(icon: LauncherIcon): LauncherIcon {
-    if (icon !is StaticLauncherIcon) return icon
-    val fg = icon.foregroundLayer as? MonochromeIconLayer ?: return icon
-    // The same object for the same icon: it holds the drawn picture, which would otherwise be
-    // drawn again each time a page is shown
-    fallbacks[icon]?.let { return it }
-    return StaticLauncherIcon(
-        foregroundLayer = fg.copy(scale = fg.scale * 0.62f),
-        backgroundLayer = ColorLayer(0),
-    ).also { fallbacks.put(icon, it) }
-}
-
-private val fallbacks = android.util.LruCache<LauncherIcon, LauncherIcon>(150)

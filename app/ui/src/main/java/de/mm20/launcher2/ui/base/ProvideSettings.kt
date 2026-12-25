@@ -1,5 +1,8 @@
 package de.mm20.launcher2.ui.base
 
+import de.mm20.launcher2.ui.component.LocalSmokeIcons
+import de.mm20.launcher2.preferences.ui.IconLook
+import de.mm20.launcher2.preferences.ui.IconSettings
 import android.icu.util.Calendar
 import android.icu.util.LocaleData
 import android.icu.util.ULocale
@@ -44,6 +47,11 @@ fun ProvideSettings(
     val searchUiSettings: SearchUiSettings = koinInject()
     val widgetRepository: WidgetRepository = koinInject()
     val localeSettings: LocaleSettings = koinInject()
+    val iconSettings: IconSettings = koinInject()
+
+    val smokeIcons by remember {
+        iconSettings.map { it.look == IconLook.Smoke }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(null)
 
     val iconShape by remember {
         settings.iconShape.distinctUntilChanged()
@@ -119,12 +127,13 @@ fun ProvideSettings(
         }
     }
 
-    if (timeFormat == null || measurementSystem == null) return
+    if (timeFormat == null || measurementSystem == null || smokeIcons == null) return
 
     CompositionLocalProvider(
         LocalFavoritesEnabled provides favoritesEnabled,
         LocalShowAppDetails provides showAppDetails,
         LocalGridSettings provides gridSettings,
+        LocalSmokeIcons provides smokeIcons!!,
         LocalTimeFormat provides timeFormat!!,
         LocalMeasurementSystem provides measurementSystem!!,
         LocalCalendarSystems provides calendars,

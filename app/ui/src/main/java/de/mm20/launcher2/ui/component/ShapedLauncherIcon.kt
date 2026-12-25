@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.component
 
+import de.mm20.launcher2.ui.launcher.homepages.SmokeIcon
+import de.mm20.launcher2.icons.ColorLayer
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Matrix
@@ -100,9 +102,16 @@ fun ShapedLauncherIcon(
     themeColors: Pair<Color, Color>? = null,
     /** Colours of the badge and of the number on it, in place of the theme's */
     badgeColors: Pair<Color, Color>? = null,
+    /** White symbols on dark circles, for everything that has a symbol */
+    smoke: Boolean = LocalSmokeIcons.current,
 ) {
 
     val _icon = icon()
+
+    if (smoke && themeColors == null && _icon.isSymbol()) {
+        SmokeIcon(icon = icon, size = size, modifier = modifier, badge = badge)
+        return
+    }
 
     var currentIcon by remember(_icon) {
         mutableStateOf(
@@ -231,7 +240,7 @@ fun ShapedLauncherIcon(
                     }
                     else -> {}
                 }
-            } else {
+            } else if (themeColors == null) {
                 val color = MaterialTheme.colorScheme.secondaryContainer
                 Canvas(
                     modifier = Modifier
@@ -320,6 +329,16 @@ class BitmapShaderBrush(
 }
 
 val LocalIconShape = compositionLocalOf<Shape> { CircleShape }
+
+/** Whether icons are smoky, see [de.mm20.launcher2.preferences.ui.IconLook] */
+val LocalSmokeIcons = compositionLocalOf { true }
+
+/**
+ * Whether this is drawn in colours that can be chosen, unlike pictures. While it is loading, and for
+ * those that change with the day, that is likely.
+ */
+internal fun LauncherIcon?.isSymbol(): Boolean =
+    this !is StaticLauncherIcon || (backgroundLayer as? ColorLayer)?.color == 0
 
 fun getShape(iconShape: IconShape): Shape {
     return when (iconShape) {

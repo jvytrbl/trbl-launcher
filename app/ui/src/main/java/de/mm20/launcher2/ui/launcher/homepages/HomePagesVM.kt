@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import de.mm20.launcher2.preferences.ui.IconSettings
 import androidx.core.net.toUri
 import android.provider.Telephony
 import android.provider.MediaStore
@@ -47,11 +48,13 @@ class HomePagesVM : ViewModel(), KoinComponent {
     private val widgetRepository: WidgetRepository by inject()
     private val notificationRepository: NotificationRepository by inject()
     private val uiSettings: UiSettings by inject()
+    private val iconSettings: IconSettings by inject()
     private val searchUiSettings: SearchUiSettings by inject()
 
     init {
         HomeLayoutStore.init(context)
         HomeIconStyle.init(context)
+        if (HomeIconStyle.wasSmokeTurnedOff(context)) iconSettings.turnOffSmoke()
         removeFavoritesWidgetOnce()
         turnOffChargingAnimationOnce()
         keepKeyboardClosedOnce()

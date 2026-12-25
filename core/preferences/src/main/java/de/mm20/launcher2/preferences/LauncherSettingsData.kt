@@ -131,6 +131,8 @@ data class LauncherSettingsData internal constructor(
     val iconsAdaptify: Boolean = false,
     val iconsThemed: Boolean = false,
     val iconsForceThemed: Boolean = false,
+    /** White symbols on dark circles, whatever the other icon settings say */
+    val iconsSmoke: Boolean = true,
     val iconsPack: String? = null,
     @Deprecated("Use iconsThemed instead")
     val iconsPackThemed: Boolean = false,

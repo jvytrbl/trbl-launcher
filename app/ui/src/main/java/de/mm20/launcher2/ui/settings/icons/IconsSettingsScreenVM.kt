@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.settings.icons
 
+import de.mm20.launcher2.ui.launcher.homepages.HomeIconStyle
+import de.mm20.launcher2.preferences.ui.IconLook
 import android.content.ComponentName
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
@@ -71,8 +73,10 @@ class IconsSettingsScreenVM(
         iconSettings.setAdaptifyLegacyIcons(adaptify)
     }
 
-    fun setThemedIcons(themedIcons: Boolean) {
-        iconSettings.setThemedIcons(themedIcons)
+    fun setLook(context: Context, look: IconLook) {
+        iconSettings.setLook(look)
+        // Other apps' widgets go with it. They can still be switched on their own.
+        HomeIconStyle.setWidgets(context, look == IconLook.Smoke)
     }
 
     fun setForceThemedIcons(forceThemedIcons: Boolean) {

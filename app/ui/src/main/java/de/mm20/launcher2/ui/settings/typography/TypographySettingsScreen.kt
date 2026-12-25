@@ -219,6 +219,7 @@ fun TypographySettingsScreen(themeId: UUID) {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         ShapedLauncherIcon(
+                            smoke = false,
                             size = 48.dp,
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
