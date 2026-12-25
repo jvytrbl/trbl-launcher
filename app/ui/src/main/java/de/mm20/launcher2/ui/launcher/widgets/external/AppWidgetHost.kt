@@ -42,6 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.iterator
 import androidx.core.view.setPadding
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 import de.mm20.launcher2.ui.base.LocalAppWidgetHost
 import de.mm20.launcher2.ui.ktx.toPixels
 import palettes.TonalPalette
@@ -86,18 +87,29 @@ fun AppWidgetHost(
                 // change, so a small look comes first: a full one takes long enough to be felt.
                 ((view as? WidgetHostView)?.updates ?: flowOf(0)).collectLatest {
                     delay(if (widgetId in knownCards) 700L else 400L)
+                    val size = IntSize(view.width, view.height)
                     // With another size, its card is somewhere else
-                    if (widgetId in knownCards && cardSizes[widgetId] == IntSize(view.width, view.height)) {
-                        val known = knownCards[widgetId]
-                        val recent = SystemClock.elapsedRealtime() - (lookedAt[widgetId] ?: 0L) < 60_000
-                        if (if (known != null) hasCard(view, known) else recent) return@collectLatest
+                    val isNew = widgetId !in knownCards || cardSizes[widgetId] != size
+                    val known = knownCards[widgetId]
+                    if (!isNew) delay(waitBeforeLook(known != null, misses[widgetId] ?: 0, lookedAt[widgetId] ?: 0L, SystemClock.elapsedRealtime()))
+                    // Never while something moves under the finger
+                    while (PerformanceMonitor.sinceTouch() < 600) delay(300)
+                    if (!isNew && known != null && hasCard(view, known)) {
+                        lookedAt[widgetId] = SystemClock.elapsedRealtime()
+                        return@collectLatest
                     }
                     for (wait in listOf(0L, 2000L)) {
                         delay(wait)
-                        card = findSmokeCard(view)
-                        knownCards[widgetId] = card
+                        while (PerformanceMonitor.sinceTouch() < 600) delay(300)
+                        val found = findSmokeCard(view)
+                        val isSame = found == card
+                        card = found
+                        knownCards[widgetId] = found
                         cardSizes[widgetId] = IntSize(view.width, view.height)
                         lookedAt[widgetId] = SystemClock.elapsedRealtime()
+                        misses[widgetId] = if (found == null) (misses[widgetId] ?: 0) + 1 else 0
+                        // Only one that is just being filled needs a second look
+                        if (isSame && !isNew) break
                     }
                 }
             }
@@ -172,8 +184,26 @@ private val knownCards = mutableMapOf<Int, SmokeCard?>()
 /** How large the widgets were then */
 private val cardSizes = mutableMapOf<Int, IntSize>()
 
-/** When each widget was last looked at closely */
+/** When each widget was last looked at */
 private val lookedAt = mutableMapOf<Int, Long>()
+
+/** How many times in a row a widget had no card */
+private val misses = mutableMapOf<Int, Int>()
+
+/**
+ * How long to wait before a widget is looked at again. Widgets update each time the launcher comes
+ * back, mostly without a change. A look takes long enough to be felt, so one with a card is looked at
+ * every 10 s at most, and one without, such as a photo, less and less often.
+ */
+internal fun waitBeforeLook(hasCard: Boolean, misses: Int, lookedAt: Long, now: Long): Long {
+    val pause = when {
+        hasCard -> 10_000L
+        misses <= 2 -> 60_000L
+        misses <= 4 -> 10 * 60_000L
+        else -> 60 * 60_000L
+    }
+    return (lookedAt + pause - now).coerceAtLeast(0L)
+}
 
 private fun enableNestedScroll(view: View) {
     if (view is ViewGroup) {

@@ -87,6 +87,7 @@ import de.mm20.launcher2.music.PlaybackState
 import de.mm20.launcher2.music.SupportedActions
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.base.BaseActivity
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 import de.mm20.launcher2.ui.launcher.widgets.music.MusicWidgetVM
 import de.mm20.launcher2.ui.theme.LauncherTheme
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +101,18 @@ class LyricsEditorActivity : BaseActivity() {
         enableEdgeToEdge(transparent, transparent)
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        PerformanceMonitor.attach(this, "Lyrics editor")
         setContent { LauncherTheme { LyricsEditorPage(onClose = { finish() }) } }
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        PerformanceMonitor.onTouch()
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onDestroy() {
+        PerformanceMonitor.detach(this)
+        super.onDestroy()
     }
 
     companion object {

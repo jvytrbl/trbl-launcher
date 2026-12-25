@@ -183,6 +183,32 @@ object PerformanceMonitor {
         var busiest = ""
     }
 
+    /** Work of the launcher's own on the main thread, by name: how often, how long in total, and the longest */
+    private val jobs = linkedMapOf<String, LongArray>()
+
+    /** Measures [work], which stops everything that moves while it runs */
+    internal fun <T> timed(name: String, work: () -> T): T {
+        val start = System.nanoTime()
+        try {
+            return work()
+        } finally {
+            val took = System.nanoTime() - start
+            synchronized(lock) {
+                val job = jobs.getOrPut(name) { LongArray(3) }
+                job[0]++
+                job[1] += took
+                if (took > job[2]) job[2] = took
+            }
+        }
+    }
+
+    /** How long ago the screen was touched, in ms */
+    internal fun sinceTouch(): Long = SystemClock.elapsedRealtime() - lastTouch
+
+    /** When the launcher came on screen */
+    @Volatile
+    private var shownAt = 0L
+
     /** Processor time per thread at the last sample, by thread id */
     private var lastThreads: Map<String, Pair<String, Long>> = emptyMap()
 
@@ -228,6 +254,9 @@ object PerformanceMonitor {
             val name = fixedScenes[System.identityHashCode(window)]
                 ?: if (now - lastKeystroke < 1200) "Typing in search" else scene
             scenes.getOrPut(name) { SceneStats() }.add(nanos, budget)
+            if (now - shownAt < 4000 && isVisible) {
+                scenes.getOrPut("First 4 s after coming back (also counted above)") { SceneStats() }.add(nanos, budget)
+            }
             minute(now).frames++
             if (now - lastTouch > 4000) {
                 minute(now).untouched++
@@ -362,6 +391,7 @@ object PerformanceMonitor {
             slowest.clear()
             partsByScene.clear()
             stuckAt.clear()
+            jobs.clear()
             untouchedByScene.clear()
             minutes.clear()
             currentMinute = null
@@ -528,6 +558,10 @@ object PerformanceMonitor {
             if (stuckAt.isEmpty()) appendLine("- Never")
             for ((at, count) in stuckAt.entries.sortedByDescending { it.value }.take(25)) appendLine("- $count × $at")
             appendLine()
+            appendLine("## Looking at other apps' widgets")
+            if (jobs.isEmpty()) appendLine("- Not needed")
+            for ((name, job) in jobs) appendLine("- $name: ${job[0]} times, ${ms(job[1])} in total, longest ${ms(job[2])}")
+            appendLine()
             appendLine("## Search")
             if (searches.isEmpty()) appendLine("- No typing recorded yet")
             else {
@@ -592,6 +626,7 @@ object PerformanceMonitor {
             Looper.getMainLooper().setMessageLogging(null)
             if (awaySince > 0) awayTotal += now - awaySince
             awaySince = 0
+            shownAt = now
         } else {
             awaySince = now
             workStarted = 0

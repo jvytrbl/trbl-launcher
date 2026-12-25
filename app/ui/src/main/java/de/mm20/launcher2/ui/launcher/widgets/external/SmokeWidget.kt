@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.annotation.RequiresApi
+import de.mm20.launcher2.ui.diagnostics.PerformanceMonitor
 import androidx.compose.runtime.compositionLocalOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -129,7 +130,7 @@ internal fun hasCard(view: View, card: SmokeCard): Boolean {
     val height = (view.height * scale).roundToInt()
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     return try {
-        view.draw(Canvas(bitmap).apply { scale(scale, scale) })
+        PerformanceMonitor.timed("Quick look") { view.draw(Canvas(bitmap).apply { scale(scale, scale) }) }
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
         var left = width
@@ -169,7 +170,7 @@ internal suspend fun findSmokeCard(view: View): SmokeCard? {
     val height = (view.height * scale).roundToInt()
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     return try {
-        view.draw(Canvas(bitmap).apply { scale(scale, scale) })
+        PerformanceMonitor.timed("Close look") { view.draw(Canvas(bitmap).apply { scale(scale, scale) }) }
         val images = mutableListOf<Rect>()
         collectImages(view, view, images)
         images.forEach {
