@@ -57,7 +57,7 @@ fun AppWidgetHost(
     onLightBackground: Boolean = false,
     /** Smoky greys on glass instead of the widget's dark card */
     smoke: Boolean = false,
-    /** Glass behind the widget's card, if it has a see-through one */
+    /** Glass behind the widget's card. Without, it already lies on a glass card of the launcher */
     glassCard: Boolean = false,
 ) {
     val padding = if (borderless) 0 else 8.dp.toPixels().roundToInt()
@@ -73,7 +73,7 @@ fun AppWidgetHost(
         key(widgetId) {
             var hostView by remember { mutableStateOf<View?>(null) }
             var card by remember { mutableStateOf(knownCards[widgetId]) }
-            val showSmoke = smoke && glassCard && isAtLeastApiLevel(33)
+            val showSmoke = smoke && isAtLeastApiLevel(33)
             LaunchedEffect(hostView, showSmoke, maxWidth, maxHeight) {
                 val view = hostView
                 if (!showSmoke || view == null) {
@@ -108,15 +108,15 @@ fun AppWidgetHost(
                     .getDimension(android.R.dimen.system_app_widget_background_radius)
                     .coerceIn(12.dp.toPx(), 32.dp.toPx()).toDp()
             }
-            LaunchedEffect(hostView, card, showSmoke, corners) {
+            LaunchedEffect(hostView, card, showSmoke, corners, glassCard) {
                 val found = card
                 if (isAtLeastApiLevel(33)) {
                     val corner = with(density) { corners.toPx() }
-                    hostView?.setRenderEffect(if (showSmoke && found != null) smokeEffect(found, corner) else null)
+                    hostView?.setRenderEffect(if (showSmoke && found != null) smokeEffect(found, corner, veil = if (glassCard) 0.3f else 0f) else null)
                 }
             }
             val bounds = card?.bounds
-            if (showSmoke && bounds != null) {
+            if (showSmoke && glassCard && bounds != null) {
                 Box(
                     Modifier
                         .offset { IntOffset(bounds.left, bounds.top) }

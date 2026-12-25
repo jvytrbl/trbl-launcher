@@ -117,7 +117,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.preferences.SearchBarStyle
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.animation.FixedDurationScale
@@ -137,11 +136,6 @@ import de.mm20.launcher2.ui.launcher.scaffold.components.WidgetsComponent
 import de.mm20.launcher2.ui.launcher.search.SearchVM
 import de.mm20.launcher2.ui.launcher.searchbar.LauncherSearchBar
 import de.mm20.launcher2.ui.theme.transparency.transparency
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -1053,11 +1047,6 @@ internal fun LauncherScaffold(
     val searchVM = viewModel<SearchVM>()
     val launchOnEnter by searchVM.launchOnEnter.collectAsStateWithLifecycle(false)
 
-    val hazeState = rememberHazeState()
-    // The blur behind the system bars draws the whole screen again in each frame. On the glass, a
-    // plain shade looks the same.
-    val blurBars = LocalGlassWallpaper.current == null
-
     BoxWithConstraints(
         modifier = modifier,
     ) {
@@ -1305,7 +1294,6 @@ internal fun LauncherScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (blurBars) Modifier.hazeSource(hazeState) else Modifier)
                 .pointerInput(swipe) {
                     // A new swipe starts. Only watches, so that the page still gets every touch.
                     awaitEachGesture {
@@ -1549,21 +1537,7 @@ internal fun LauncherScaffold(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (!blurBars) Modifier else Modifier.hazeBlur(
-                        input = HazeInput.Backdrop(hazeState),
-                        style = HazeBlurStyle {
-                            blurEnabled(isAtLeastApiLevel(33))
-                            blurRadius(4.dp)
-                        }
-                    ))
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = MaterialTheme.transparency.background),
-                    )
-                    .statusBarsPadding()
-            )
+            BarFade(atTop = true, Modifier.statusBarsPadding())
         }
         AnimatedVisibility(
             state.navBarScrim,
@@ -1573,22 +1547,23 @@ internal fun LauncherScaffold(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (!blurBars) Modifier else Modifier.hazeBlur(
-                        input = HazeInput.Backdrop(hazeState),
-                        style = HazeBlurStyle {
-                            blurRadius(4.dp)
-                        }
-                    ))
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = MaterialTheme.transparency.background)
-                    )
-                    .navigationBarsPadding()
-            )
+            BarFade(atTop = false, Modifier.navigationBarsPadding())
         }
     }
+}
+
+/** What scrolls below the status or navigation bar fades out, without a visible edge */
+@Composable
+private fun BarFade(atTop: Boolean, inset: Modifier) {
+    val color = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.White else Color.Black
+    val colors = listOf(color.copy(alpha = 0.72f), color.copy(alpha = 0.5f), color.copy(alpha = 0f))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(if (atTop) colors else colors.reversed()))
+            .then(inset)
+            .height(20.dp)
+    )
 }
 
 @Composable

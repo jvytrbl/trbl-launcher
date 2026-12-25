@@ -46,6 +46,8 @@ uniform float3 card;
 uniform float dark;
 uniform float4 area;
 uniform float corner;
+uniform float veil;
+uniform float flatness;
 uniform float4 pictures[8];
 uniform float radii[8];
 
@@ -74,9 +76,11 @@ half4 main(float2 p) {
     float high = max(tone.r, max(tone.g, tone.b));
     float low = min(tone.r, min(tone.g, tone.b));
     float lively = smoothstep(0.2, 0.32, high - low);
+    // Shades that are hardly different from the card belong to it
+    v = max(v - flatness, 0.0) / (1.0 - flatness);
     // Halfway tones a little lighter, so that lines and small text stay readable
     v = pow(v, 0.8);
-    float4 smoke = float4(float3(v), v + (1.0 - v) * 0.3);
+    float4 smoke = float4(float3(v), v + (1.0 - v) * veil);
     float keep = lively;
     for (int i = 0; i < 8; i++) {
         if (radii[i] >= 0.0) keep = max(keep, inside(p, pictures[i], radii[i]));
@@ -88,15 +92,21 @@ half4 main(float2 p) {
 }
 """
 
-/** @param corner radius of the glass behind the card */
+/**
+ * @param corner radius of the glass behind the card
+ * @param veil how dark the card itself stays: some on its own glass, nothing on a card of the launcher
+ */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-internal fun smokeEffect(card: SmokeCard, corner: Float): RenderEffect = RenderEffect.createRuntimeShaderEffect(
+internal fun smokeEffect(card: SmokeCard, corner: Float, veil: Float = 0.3f): RenderEffect = RenderEffect.createRuntimeShaderEffect(
     RuntimeShader(SmokeShader).apply {
         setFloatUniform("card", Color.red(card.color) / 255f, Color.green(card.color) / 255f, Color.blue(card.color) / 255f)
         setFloatUniform("dark", if (card.isDark) 1f else 0f)
         val area = card.bounds
         setFloatUniform("area", area.left.toFloat(), area.top.toFloat(), area.right.toFloat(), area.bottom.toFloat())
         setFloatUniform("corner", corner)
+        setFloatUniform("veil", veil)
+        // On a card of the launcher, pale panels would look like a box in a box
+        setFloatUniform("flatness", if (veil > 0f) 0.012f else 0.045f)
         val pictures = FloatArray(MaxPictures * 4)
         val radii = FloatArray(MaxPictures) { -1f }
         card.pictures.take(MaxPictures).forEachIndexed { i, it ->

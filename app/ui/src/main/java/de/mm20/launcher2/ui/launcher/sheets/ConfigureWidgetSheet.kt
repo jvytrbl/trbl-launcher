@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.sheets
 
+import androidx.compose.ui.platform.LocalDensity
+import de.mm20.launcher2.ui.launcher.widgets.external.shownSize
 import de.mm20.launcher2.ui.launcher.widgets.trblwave.ConfigureTrblwaveWidget
 import de.mm20.launcher2.widgets.TrblwaveWidget
 import de.mm20.launcher2.ui.launcher.widgets.status.ConfigurePhoneStatusWidget
@@ -717,12 +719,14 @@ fun ColumnScope.ConfigureAppWidget(
                 .padding(bottom = 64.dp)
                 .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium)
         ) {
+            val density = LocalDensity.current
+            val shown = remember { widget.config.shownSize(widgetInfo, density) }
             var resizeWidth by remember {
-                mutableStateOf(widget.config.width?.dp ?: Dp.Unspecified)
+                mutableStateOf(shown.first?.dp ?: Dp.Unspecified)
             }
 
             var resizeHeight by remember {
-                mutableStateOf(widget.config.height.dp)
+                mutableStateOf(shown.second.dp)
             }
 
             AppWidgetHost(
