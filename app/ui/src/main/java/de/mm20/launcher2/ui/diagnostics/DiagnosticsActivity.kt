@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +29,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -84,6 +88,22 @@ class DiagnosticsActivity : BaseActivity() {
                                 scope.launch { report = PerformanceMonitor.report(this@DiagnosticsActivity, details()) }
                             }) { Text(stringResource(R.string.diagnostics_reset)) }
                         }
+                        var rests by remember { mutableStateOf(FullRest.isEnabled(this@DiagnosticsActivity)) }
+                        fun rest(on: Boolean) {
+                            rests = on
+                            FullRest.setEnabled(this@DiagnosticsActivity, on)
+                        }
+                        Row(
+                            Modifier.toggleable(rests, role = Role.Switch, onValueChange = ::rest),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.diagnostics_rest), style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.diagnostics_rest_summary), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(checked = rests, onCheckedChange = null)
+                        }
                         Text(
                             text = report,
                             fontFamily = FontFamily.Monospace,
@@ -105,6 +125,7 @@ class DiagnosticsActivity : BaseActivity() {
         val items = layout?.pages?.flatMap { it.cells.filterNotNull() }.orEmpty()
         return listOf(
             "Charging animation" to if (uiSettings.chargingAnimation.first() == true) "on" else "off",
+            "Closes completely in other apps" to if (FullRest.isEnabled(this)) "yes, ${FullRest.count(this)} times" else "no",
             "Glass wallpaper" to if (GlassWallpaperStore.wallpaper.value != null) "set" else "not set",
             "Widgets on page 1" to widgetRepository.get(parent = WidgetScreenTarget.Default.id).first().size.toString(),
             "App pages" to (layout?.pages?.size ?: 0).toString(),

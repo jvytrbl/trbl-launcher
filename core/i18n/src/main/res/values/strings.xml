@@ -1200,6 +1200,8 @@
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_settings_summary">Smoothness and memory report, to send when the launcher feels slow</string>
     <string name="diagnostics_summary">Use the launcher normally for a while, especially where it feels slow, then copy this report and send it. It holds only numbers: no app names, notifications or typed text.</string>
+    <string name="diagnostics_rest">Close completely in other apps</string>
+    <string name="diagnostics_rest_summary">A test: a few seconds after you open another app, the launcher shuts down. The home button then takes a moment longer, and notification dots and music pause until you are back.</string>
     <string name="diagnostics_copy">Copy report</string>
     <string name="diagnostics_copied">Report copied</string>
     <string name="diagnostics_reset">Start over</string>
