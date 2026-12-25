@@ -1,5 +1,14 @@
 package de.mm20.launcher2.ui.settings.homescreen
 
+import android.text.format.DateUtils
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import de.mm20.launcher2.ui.launcher.homepages.HomeItem
+import de.mm20.launcher2.ui.launcher.homepages.HomeLayoutHistory
+import de.mm20.launcher2.ui.launcher.homepages.HomeLayoutStore
+import kotlinx.coroutines.launch
 import android.content.Intent
 import de.mm20.launcher2.ui.glass.WallpaperCropActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -112,6 +121,11 @@ fun HomescreenSettingsScreen() {
                         viewModel.setFixedRotation(it)
                     },
                 )
+            }
+        }
+        item {
+            PreferenceCategory {
+                EarlierHomePagesPreference()
             }
         }
         item {
@@ -481,4 +495,58 @@ fun SearchBarStylePreference(
             }
         }
     }
+}
+
+@Composable
+private fun EarlierHomePagesPreference() {
+    val context = LocalContext.current
+    var entries by remember { mutableStateOf<List<HomeLayoutHistory.Entry>?>(null) }
+    val scope = rememberCoroutineScope()
+    Preference(
+        title = stringResource(R.string.home_earlier),
+        summary = stringResource(R.string.home_earlier_summary),
+        onClick = {
+            HomeLayoutStore.init(context)
+            scope.launch { entries = HomeLayoutStore.earlier() }
+        },
+    )
+    val shown = entries ?: return
+    AlertDialog(
+        onDismissRequest = { entries = null },
+        title = { Text(stringResource(R.string.home_earlier)) },
+        text = {
+            if (shown.isEmpty()) Text(stringResource(R.string.home_earlier_none))
+            else Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (entry in shown) {
+                    val items = entry.layout.pages.flatMap { it.cells.filterNotNull() } + entry.layout.dock.filterNotNull()
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                HomeLayoutStore.goBackTo(entry)
+                                entries = null
+                                Toast.makeText(context, R.string.home_earlier_done, Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(vertical = 12.dp)
+                    ) {
+                        Text(
+                            DateUtils.formatDateTime(
+                                context, entry.time,
+                                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            stringResource(
+                                R.string.home_earlier_entry, entry.layout.pages.size,
+                                items.count { it is HomeItem.Folder }, items.sumOf { it.keys.size },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { entries = null }) { Text(stringResource(R.string.close)) } },
+    )
 }

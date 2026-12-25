@@ -65,7 +65,10 @@ internal class AppRepositoryImpl(
     /** null until they were asked for the first time, so that nobody takes them for removed */
     private val webApps = MutableStateFlow<List<WebApp>?>(null)
 
-    private val allApps: Flow<List<Application>> = combine(installedApps, webApps.filterNotNull()) { apps, web -> apps + web }
+    private val allApps: Flow<List<Application>> = combine(installedApps, webApps.filterNotNull()) { apps, web ->
+        // Never only web apps: the others would be taken for uninstalled
+        if (apps.isEmpty()) emptyList() else apps + web
+    }
 
     private val profiles = profileManager.unlockedProfiles
 

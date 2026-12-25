@@ -22,6 +22,11 @@
     <string name="web_app_added">%1$s is now with your apps</string>
     <string name="web_app_remove">Remove %1$s?</string>
     <string name="web_app_remove_message">It goes from your home screen and app list. You can add it again in %1$s.</string>
+    <string name="home_earlier">Earlier home pages</string>
+    <string name="home_earlier_summary">Go back to how your app pages and dock were</string>
+    <string name="home_earlier_none">There are no earlier home pages yet. A copy is kept now and then, and whenever a lot changes.</string>
+    <string name="home_earlier_entry">Pages: %1$d, folders: %2$d, apps: %3$d</string>
+    <string name="home_earlier_done">Your earlier home pages are back</string>
     <string name="menu_uninstall">Uninstall</string>
     <string name="menu_favorites_pin">Pin to favorites</string>
     <string name="menu_favorites_unpin">Unpin</string>

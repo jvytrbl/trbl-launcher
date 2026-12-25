@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.homepages
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import de.mm20.launcher2.applications.WebApp
 import de.mm20.launcher2.preferences.ui.IconSettings
 import androidx.core.net.toUri
@@ -121,14 +123,17 @@ class HomePagesVM : ViewModel(), KoinComponent {
                 ),
                 HomeLayoutStore.layout,
             ) { apps, hidden, favorites, layout -> Triple(apps, hidden.toSet(), favorites) to (layout != null) }
-                .collect { (data, loaded) ->
+                .collectLatest { (data, loaded) ->
                     val (apps, hidden, favorites) = data
                     // The app list is empty while it loads: syncing then would remove every app
-                    if (!loaded || apps.isEmpty()) return@collect
+                    if (!loaded || apps.isEmpty()) return@collectLatest
                     val installed = apps.map { it.key }.toSet() + if (WebApp.areKnown) emptySet() else {
                         // Not the default home app right now: they come back, and to the same place
                         HomeLayoutStore.layout.value?.known.orEmpty().filter { it.startsWith("${WebApp.Domain}://") }
                     }
+                    // Hardly ever is so much uninstalled at once. More likely, Android does not know all apps yet.
+                    val known = HomeLayoutStore.layout.value?.known.orEmpty()
+                    if (known.size >= 8 && known.count { it in installed } < known.size / 2) delay(30_000)
                     val visible = apps.filter { it.key !in hidden }.map { it.key }
                     HomeLayoutStore.update { it.sync(installed, visible, favorites.map { f -> f.key }.ifEmpty { usualApps(apps) }) }
                 }

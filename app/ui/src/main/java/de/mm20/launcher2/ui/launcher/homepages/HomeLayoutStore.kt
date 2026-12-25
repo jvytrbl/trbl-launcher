@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
@@ -18,7 +19,7 @@ import java.io.IOException
 
 /** Keeps the app pages and the dock in a file on the phone. Changes are saved right away. */
 object HomeLayoutStore {
-    private const val FILE_NAME = "home_layout.json"
+    internal const val FILE_NAME = "home_layout.json"
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -48,10 +49,26 @@ object HomeLayoutStore {
                 val next = transform(current)
                 if (next == current) return@withLock
                 _layout.value = next
-                file?.let { write(it, next) }
+                file?.let {
+                    try {
+                        HomeLayoutHistory.keep(it.parentFile!!, it, current, next)
+                    } catch (e: IOException) {
+                        Log.e("HomeLayout", "No copy of the home pages could be kept", e)
+                    }
+                    write(it, next)
+                }
             }
         }
     }
+
+    /** The home pages from before, newest first */
+    internal suspend fun earlier(): List<HomeLayoutHistory.Entry> = withContext(Dispatchers.IO) {
+        val dir = file?.parentFile ?: return@withContext emptyList()
+        HomeLayoutHistory.list(dir, ::read)
+    }
+
+    /** Goes back to [entry]. The pages of now are kept as earlier ones, and new apps come to the end again. */
+    internal fun goBackTo(entry: HomeLayoutHistory.Entry) = update { entry.layout.withGridSize() }
 
     private fun read(f: File): HomeLayout? {
         if (!f.exists()) return null
