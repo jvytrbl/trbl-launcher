@@ -31,6 +31,7 @@ import de.mm20.launcher2.services.favorites.FavoritesService
 import de.mm20.launcher2.services.tags.TagsService
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.search.ListItemViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -89,7 +91,7 @@ class SearchableItemVM : ListItemViewModel(), KoinComponent {
 
     val icon = searchable.combine(iconSize) { sh, sz -> sh to sz }.flatMapLatest { (s, size) ->
         if (s == null || size == 0) emptyFlow() else iconService.getIcon(s, size)
-    }.stateIn(viewModelScope, WhileShown, null)
+    }.flowOn(IconLane).stateIn(viewModelScope, WhileShown, null)
 
     val tags = searchable.flatMapLatest {
         if (it == null) emptyFlow() else tagsService.getTags(it)
@@ -277,3 +279,6 @@ class SearchableItemVM : ListItemViewModel(), KoinComponent {
  * are used. The last value is kept, so nothing flickers when an item comes back.
  */
 private val WhileShown = SharingStarted.WhileSubscribed(2000)
+
+/** Where icons are put together. A few at a time: loading one waits elsewhere anyway. */
+private val IconLane = Dispatchers.Default.limitedParallelism(2)

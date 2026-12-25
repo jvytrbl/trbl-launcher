@@ -27,11 +27,7 @@ class ProfileBadgeProvider : BadgeProvider, KoinComponent {
         if (userHandle != null) {
             emitAll(
                 profileManager.getProfileByUserHandle(userHandle).map {
-                    when (it?.type) {
-                        Profile.Type.Work -> WorkProfile
-                        Profile.Type.Private -> PrivateProfile
-                        else -> null
-                    }
+                    getBadge(it?.type)
                 }
             )
         } else {
@@ -40,6 +36,12 @@ class ProfileBadgeProvider : BadgeProvider, KoinComponent {
     }
 
     companion object {
+        internal fun getBadge(type: Profile.Type?): Badge? = when (type) {
+            Profile.Type.Work -> WorkProfile
+            Profile.Type.Private -> PrivateProfile
+            else -> null
+        }
+
         private val WorkProfile = Badge(
             icon = BadgeIcon(R.drawable.enterprise_20px)
         )

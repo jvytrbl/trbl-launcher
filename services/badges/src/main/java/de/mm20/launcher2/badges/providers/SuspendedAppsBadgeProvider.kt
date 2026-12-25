@@ -14,9 +14,13 @@ class SuspendedAppsBadgeProvider : BadgeProvider, KoinComponent {
 
     override fun getBadge(searchable: Searchable): Flow<Badge?> {
         return if (searchable is Application && searchable.isSuspended) {
-            flowOf(MutableBadge(icon = BadgeIcon(R.drawable.hourglass_bottom_20px)))
+            flowOf(Suspended)
         } else {
             flowOf(null)
         }
+    }
+
+    companion object {
+        internal val Suspended: Badge = MutableBadge(icon = BadgeIcon(R.drawable.hourglass_bottom_20px))
     }
 }

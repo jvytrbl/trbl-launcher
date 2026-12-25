@@ -19,12 +19,12 @@ class NotificationBadgeProvider : BadgeProvider, KoinComponent {
         if (searchable !is Application) return flowOf(null)
 
         val packageName = searchable.componentName.packageName
-        return notificationRepository.notifications.map {
-            it.filter { it.packageName == packageName && it.canShowBadge }
-        }.map {
-            if (it.isEmpty()) {
-                return@map null
-            } else {
+        return badges.map { it[packageName] }
+    }
+
+    /** The badges of all apps with notifications, by package */
+    val badges: Flow<Map<String, Badge>> = notificationRepository.notifications.map { all ->
+        all.filter { it.canShowBadge }.groupBy { it.packageName }.mapValues { (_, it) ->
                 val badge = MutableBadge(
                     number = it.sumOf {
                         if (it.canShowBadge && !it.isGroupSummary) it.number
@@ -40,8 +40,7 @@ class NotificationBadgeProvider : BadgeProvider, KoinComponent {
                             it.sumOf { it.toDouble() }.toFloat() / it.size
                         }
                 )
-                return@map badge
-            }
+                badge
         }
     }
 }

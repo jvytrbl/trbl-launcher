@@ -25,7 +25,7 @@ class HiddenItemBadgeProvider(
 
     private val scope = CoroutineScope(Job() + Dispatchers.Default)
 
-    private val hiddenItemKeys = searchableRepository.getKeys(
+    val hiddenItemKeys = searchableRepository.getKeys(
         maxVisibility = VisibilityLevel.Hidden,
         limit = 9999,
     ).shareIn(scope, SharingStarted.WhileSubscribed(), 1)
@@ -34,12 +34,14 @@ class HiddenItemBadgeProvider(
         if (searchable !is SavableSearchable) return flowOf(null)
         return hiddenItemKeys.map { keys ->
             if (searchable.key in keys) {
-                Badge(
-                    icon = BadgeIcon(R.drawable.visibility_off_20px)
-                )
+                HiddenItem
             } else {
                 null
             }
         }
+    }
+
+    companion object {
+        internal val HiddenItem = Badge(icon = BadgeIcon(R.drawable.visibility_off_20px))
     }
 }

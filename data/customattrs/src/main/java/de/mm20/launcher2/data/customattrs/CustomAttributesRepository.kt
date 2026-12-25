@@ -13,6 +13,11 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -52,11 +57,25 @@ internal class CustomAttributesRepositoryImpl(
     private val scope = CoroutineScope(Job() + Dispatchers.Default)
 
     override fun getCustomIcon(searchable: SavableSearchable): Flow<CustomIcon?> {
-        val dao = appDatabase.customAttrsDao()
-        return dao.getCustomAttribute(searchable.key, CustomAttributeType.Icon.value)
-            .map {
-                CustomAttribute.fromDatabaseEntity(it) as? CustomIcon
+        val key = searchable.key
+        return customIcons.filterNotNull().map { it[key] }.distinctUntilChanged()
+    }
+
+    /**
+     * All custom icons, by key; null until they are read. One question to the database for all
+     * apps: each app used to ask on its own, every time the launcher came back on screen.
+     */
+    private val customIcons: StateFlow<Map<String, CustomIcon>?> by lazy {
+        appDatabase.customAttrsDao().getAllCustomAttributes(CustomAttributeType.Icon.value)
+            .map { all ->
+                buildMap {
+                    for (entity in all) {
+                        val icon = CustomAttribute.fromDatabaseEntity(entity) as? CustomIcon ?: continue
+                        if (entity.key !in this) put(entity.key, icon)
+                    }
+                }
             }
+            .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
     }
 
     override fun setCustomIcon(searchable: SavableSearchable, icon: CustomIcon?) {
