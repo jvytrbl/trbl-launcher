@@ -21,14 +21,20 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Whether a widget stands alone on the wallpaper, so that smoke glass goes behind its card */
+/** Whether a widget stands alone on the wallpaper, without a glass card of the launcher */
 internal val LocalWidgetOnWallpaper = compositionLocalOf { false }
 
 /** A picture on a card, in the widget's pixels, with the radius of its corners */
 internal data class SmokePicture(val bounds: Rect, val radius: Float)
 
 /** The card of a widget: where it is, in the widget's pixels, its colour, and the pictures on it */
-internal data class SmokeCard(val bounds: Rect, val color: Int, val pictures: List<SmokePicture> = emptyList()) {
+internal data class SmokeCard(
+    val bounds: Rect,
+    val color: Int,
+    val pictures: List<SmokePicture> = emptyList(),
+    /** The widget has no card of its own, such as a photo or plain text: this is all of it */
+    val isWhole: Boolean = false,
+) {
     /** Dark and grey, as most widgets are in dark mode */
     val isDark get() = isDarkCard(color)
 }
@@ -37,9 +43,9 @@ private const val MaxPictures = 8
 
 /**
  * Turns a widget's card into smoke glass, whatever way its app sets the colours: the card becomes
- * see-through, panels on it a light veil, text and buttons white. On light and colourful cards,
- * that goes by how different something is from the card. Lively colours, such as those of calendar
- * events or team crests, stay as they are, and so do the pictures.
+ * see-through, panels on it a light veil, text and buttons white, and all other colours grey, as
+ * bright as they were. On light and colourful cards, that goes by how different something is from
+ * the card. Only pictures stay as they are.
  */
 private const val SmokeShader = """
 uniform shader content;
@@ -65,24 +71,21 @@ half4 main(float2 p) {
     float light = dot(rgb, weights);
     float base = dot(card, weights);
     float v;
-    float3 tone = rgb;
     if (dark > 0.5) {
         v = clamp((light - base) / (0.9 - base), 0.0, 1.0);
     } else {
         v = light > base ? (light - base) / max(1.0 - base, 0.3) : (base - light) / max(base, 0.3);
         v = clamp(v, 0.0, 1.0);
-        // Without the card's own colour, which shines through soft edges
-        tone = rgb - (card - base) * (1.0 - v);
+        // Another colour that is just as bright is still something else
+        float3 other = abs(rgb - card);
+        v = max(v, min(max(other.r, max(other.g, other.b)), 1.0) * 0.8);
     }
-    float high = max(tone.r, max(tone.g, tone.b));
-    float low = min(tone.r, min(tone.g, tone.b));
-    float lively = smoothstep(0.2, 0.32, high - low);
     // Shades that are hardly different from the card belong to it
     v = max(v - flatness, 0.0) / (1.0 - flatness);
     // Halfway tones a little lighter, so that lines and small text stay readable
     v = pow(v, 0.8);
     float4 smoke = float4(float3(v), v + (1.0 - v) * veil);
-    float keep = lively;
+    float keep = 0.0;
     for (int i = 0; i < 8; i++) {
         if (radii[i] >= 0.0) keep = max(keep, inside(p, pictures[i], radii[i]));
     }
@@ -94,7 +97,7 @@ half4 main(float2 p) {
 """
 
 /**
- * @param corner radius of the glass behind the card
+ * @param corner radius of the card
  * @param veil how dark the card itself stays: some on its own glass, nothing on a card of the launcher
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -124,7 +127,7 @@ internal fun smokeEffect(card: SmokeCard, corner: Float, veil: Float = 0.3f): Re
 
 /** Whether [view] still has [card], by a very small picture of it */
 internal fun hasCard(view: View, card: SmokeCard): Boolean {
-    if (view.width < 24 || view.height < 24) return false
+    if (view.width < 24 || view.height < 24 || card.isWhole) return false
     val scale = (40f / min(view.width, view.height)).coerceAtMost(1f)
     val width = (view.width * scale).roundToInt()
     val height = (view.height * scale).roundToInt()
@@ -162,7 +165,7 @@ internal fun hasCard(view: View, card: SmokeCard): Boolean {
     }
 }
 
-/** Draws [view] small and looks for its card, or null if it has none, like photos and plain text */
+/** Draws [view] small and looks for its card. Null only if there is nothing yet. */
 internal suspend fun findSmokeCard(view: View): SmokeCard? {
     if (view.width < 24 || view.height < 24) return null
     val scale = (300f / min(view.width, view.height)).coerceAtMost(1f)
@@ -178,7 +181,9 @@ internal suspend fun findSmokeCard(view: View): SmokeCard? {
         }
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        val card = withContext(Dispatchers.Default) { findSmokeCard(pixels, width, height, images) } ?: return null
+        val card = withContext(Dispatchers.Default) {
+            findSmokeCard(pixels, width, height, images) ?: wholeWidget(pixels, width, height, images)
+        } ?: return null
         // To the edge if it is that close
         fun edge(value: Int, size: Int, full: Int) = when {
             value <= size * 0.02f -> 0
@@ -261,16 +266,46 @@ internal fun findSmokeCard(pixels: IntArray, width: Int, height: Int, images: Li
     val large = plain.filterValues { it[0] > solid * 0.1f }
     val main = large.maxByOrNull { it.value[0] }?.key ?: return null
     val card = if (isDarkCard(main)) large.keys.minBy { brightness(it) }.takeIf { isDarkCard(it) } ?: main else main
-    val bounds = Rect(
+    val found = Rect(
         columns.indexOfFirst { it > height / 4 }, rows.indexOfFirst { it > width / 4 },
         columns.indexOfLast { it > height / 4 } + 1, rows.indexOfLast { it > width / 4 } + 1,
     ).takeIf { it.left >= 0 && it.top >= 0 && it.width() > 0 && it.height() > 0 } ?: return null
+    // Round ones, and others that are no rectangle, have a good part outside of it. A box would cut
+    // through them, so they keep their own shape.
+    val outside = pixels.indices.count {
+        Color.alpha(pixels[it]) > 128 && (it % width !in found.left until found.right || it / width !in found.top until found.bottom)
+    }
+    val bounds = if (outside > solid * 0.004f) Rect(0, 0, width, height) else found
     val pictures = images
         .filter { it.width().toLong() * it.height() < bounds.width().toLong() * bounds.height() * 0.6f }
         .mapNotNull { findPicture(pixels, width, height, it, plain.keys, card) }
         .distinct()
         .take(MaxPictures)
     return SmokeCard(bounds, card or (0xff shl 24), pictures)
+}
+
+/**
+ * For a widget without a card. If it is (almost) all picture, it stays as it is. If it is text, rings
+ * and the like on nothing, they become light, also if they were made for a light background.
+ */
+internal fun wholeWidget(pixels: IntArray, width: Int, height: Int, images: List<Rect>): SmokeCard? {
+    var solid = 0
+    var light = 0f
+    val shades = HashMap<Int, Int>()
+    for (c in pixels) {
+        if (Color.alpha(c) < 128) continue
+        solid++
+        light += brightness(c)
+        shades.merge(c and 0xf0f0f0, 1, Int::plus)
+    }
+    if (solid < pixels.size * 0.002f) return null
+    val all = Rect(0, 0, width, height)
+    // Photos have many shades; a few drawn shapes do not, however large they are
+    val isPhoto = solid > pixels.size * 0.3f && shades.count { it.value > solid * 0.002f } > 40
+    if (isPhoto) return SmokeCard(all, 0xff shl 24, listOf(SmokePicture(all, 0f)), isWhole = true)
+    val card = if (light / solid < 0.4f) Color.WHITE else Color.BLACK
+    val pictures = images.mapNotNull { findPicture(pixels, width, height, it, emptySet(), card) }.distinct().take(MaxPictures)
+    return SmokeCard(all, card, pictures, isWhole = true)
 }
 
 /** Null if there is only a symbol in [image], which gets the colour of the text */
@@ -305,7 +340,8 @@ private fun findPicture(pixels: IntArray, width: Int, height: Int, image: Rect, 
     if (other < size * 0.6f) return null
     // Symbols are mostly of exactly one colour, with soft edges
     val symbol = exact.values.max() > other * 0.4f || shades.count { it.value > size * 0.015f } < 6
-    if (lively < size * 0.25f && symbol) return null
+    // A colourful symbol, such as the logo of the app, is still a symbol. A large one is a simple cover.
+    if (symbol && (lively < size * 0.25f || min(area.width(), area.height()) < min(width, height) * 0.4f)) return null
     // Along the diagonal, a round corner of radius r starts after 0.293 r
     val half = min(area.width(), area.height()) / 2
     val empty = listOf(

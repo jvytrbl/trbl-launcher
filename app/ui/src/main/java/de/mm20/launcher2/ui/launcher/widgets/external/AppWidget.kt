@@ -136,7 +136,7 @@ fun AppWidget(
                 useThemeColors = widget.config.themeColors,
                 onLightBackground = lightBackground,
                 smoke = smoke,
-                glassCard = LocalWidgetOnWallpaper.current,
+                onWallpaper = LocalWidgetOnWallpaper.current,
             )
         }
     }

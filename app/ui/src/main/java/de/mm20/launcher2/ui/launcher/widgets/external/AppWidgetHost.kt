@@ -58,10 +58,11 @@ fun AppWidgetHost(
     onLightBackground: Boolean = false,
     /** Smoky greys on glass instead of the widget's dark card */
     smoke: Boolean = false,
-    /** Glass behind the widget's card. Without, it already lies on a glass card of the launcher */
-    glassCard: Boolean = false,
+    /** Alone on the wallpaper. Without, it already lies on a glass card of the launcher */
+    onWallpaper: Boolean = false,
 ) {
-    val padding = if (borderless) 0 else 8.dp.toPixels().roundToInt()
+    val inset = if (borderless) 0.dp else 8.dp
+    val padding = inset.toPixels().roundToInt()
 
     val colorScheme = MaterialTheme.colorScheme
     val appWidgetHost = LocalAppWidgetHost.current
@@ -97,7 +98,7 @@ fun AppWidgetHost(
                     // With another size, its card is somewhere else
                     val isNew = widgetId !in knownCards || cardSizes[widgetId] != size
                     val known = knownCards[widgetId]
-                    if (!isNew) delay(waitBeforeLook(known != null, misses[widgetId] ?: 0, lookedAt[widgetId] ?: 0L, SystemClock.elapsedRealtime()))
+                    if (!isNew) delay(waitBeforeLook(known != null && !known.isWhole, misses[widgetId] ?: 0, lookedAt[widgetId] ?: 0L, SystemClock.elapsedRealtime()))
                     // Never while something moves under the finger
                     while (PerformanceMonitor.sinceTouch() < 600) delay(300)
                     if (!isNew && known != null && hasCard(view, known)) {
@@ -114,7 +115,7 @@ fun AppWidgetHost(
                         knownCards[widgetId] = found
                         cardSizes[widgetId] = IntSize(view.width, view.height)
                         lookedAt[widgetId] = SystemClock.elapsedRealtime()
-                        misses[widgetId] = if (found == null) (misses[widgetId] ?: 0) + 1 else 0
+                        misses[widgetId] = if (found == null || found.isWhole) (misses[widgetId] ?: 0) + 1 else 0
                         // Only one that is just being filled needs a second look
                         if (isSame && !isNew) break
                     }
@@ -127,21 +128,16 @@ fun AppWidgetHost(
                     .getDimension(android.R.dimen.system_app_widget_background_radius)
                     .coerceIn(12.dp.toPx(), 32.dp.toPx()).toDp()
             }
-            LaunchedEffect(hostView, card, showSmoke, corners, glassCard) {
+            LaunchedEffect(hostView, card, showSmoke, corners, onWallpaper) {
                 val found = card
                 if (isAtLeastApiLevel(33)) {
                     val corner = with(density) { corners.toPx() }
-                    hostView?.setRenderEffect(if (showSmoke && found != null) smokeEffect(found, corner, veil = if (glassCard) 0.3f else 0f) else null)
+                    hostView?.setRenderEffect(if (showSmoke && found != null) smokeEffect(
+                        // On the wallpaper, a card stays a little dark, so that its text can be read.
+                        // No border and no glass around it: the widget is only itself.
+                        found, corner, veil = if (onWallpaper) 0.5f else 0f,
+                    ) else null)
                 }
-            }
-            val bounds = card?.bounds
-            if (showSmoke && glassCard && bounds != null) {
-                Box(
-                    Modifier
-                        .offset { IntOffset(bounds.left, bounds.top) }
-                        .size(with(density) { bounds.width().toDp() }, with(density) { bounds.height().toDp() })
-                        .then(glassModifier(RoundedCornerShape(corners)))
-                )
             }
             AndroidView(
                 modifier = modifier
@@ -165,7 +161,7 @@ fun AppWidgetHost(
                         }
                         it.updateAppWidgetSize(
                             Bundle(),
-                            arrayListOf(SizeF(maxWidth.value, maxHeight.value))
+                            arrayListOf(SizeF((maxWidth - inset * 2).value, (maxHeight - inset * 2).value))
                         )
                     } else {
                         it.updateAppWidgetSize(
