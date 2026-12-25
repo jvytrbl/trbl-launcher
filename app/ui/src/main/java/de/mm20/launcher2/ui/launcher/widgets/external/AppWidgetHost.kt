@@ -1,5 +1,14 @@
 package de.mm20.launcher2.ui.launcher.widgets.external
 
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntSize
 import de.mm20.launcher2.ui.base.WidgetHostView
 import kotlinx.coroutines.delay
@@ -133,12 +142,11 @@ fun AppWidgetHost(
                 if (isAtLeastApiLevel(33)) {
                     val corner = with(density) { corners.toPx() }
                     hostView?.setRenderEffect(if (showSmoke && found != null) smokeEffect(
-                        // On the wallpaper, a card stays a little dark, so that its text can be read.
-                        // No border and no glass around it: the widget is only itself.
-                        found, corner, veil = if (onWallpaper) 0.5f else 0f,
+                        found, corner, veil = if (onWallpaper) 0.3f else 0f,
                     ) else null)
                 }
             }
+            card?.takeIf { showSmoke && onWallpaper && !it.isWhole }?.let { WidgetGlass(it, RoundedCornerShape(corners)) }
             AndroidView(
                 modifier = modifier
                     .fillMaxSize(),
@@ -180,6 +188,47 @@ fun AppWidgetHost(
         }
     }
 }
+
+/**
+ * The smoky glass of the launcher behind [card], as on the dock, but without its border: it is larger
+ * than the card and cut off in the shape of it.
+ */
+@Composable
+private fun WidgetGlass(card: SmokeCard, corners: RoundedCornerShape) {
+    val density = LocalDensity.current
+    val bounds = card.bounds
+    val outline = remember(card.outline) { card.outline?.mask?.asImageBitmap() }
+    Box(
+        Modifier
+            .offset { IntOffset(bounds.left, bounds.top) }
+            .size(with(density) { bounds.width().toDp() }, with(density) { bounds.height().toDp() })
+            .then(
+                if (outline == null) Modifier.clip(corners)
+                else Modifier
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawImage(
+                            outline, blendMode = BlendMode.DstIn, filterQuality = FilterQuality.High,
+                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                        )
+                    }
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .requiredSize(
+                    with(density) { bounds.width().toDp() } + GlassEdge * 2,
+                    with(density) { bounds.height().toDp() } + GlassEdge * 2,
+                )
+                .then(glassModifier(RoundedCornerShape(0.dp)))
+        )
+    }
+}
+
+/** More than the bright edge of the glass, and where it bends what is behind it */
+private val GlassEdge = 32.dp
 
 /** Where the cards of the widgets were last found, so that the glass is there at once next time */
 private val knownCards = mutableMapOf<Int, SmokeCard?>()
