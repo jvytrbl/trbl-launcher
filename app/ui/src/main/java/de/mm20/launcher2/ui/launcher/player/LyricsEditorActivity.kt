@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -168,7 +170,23 @@ private fun LyricsEditorPage(onClose: () -> Unit) {
         }
     }
 
+    var isScanning by remember { mutableStateOf(false) }
+
     BackHandler(state.step != LyricsEditorState.Step.Text) { state.step = LyricsEditorState.Step.Text }
+    BackHandler(isScanning) { isScanning = false }
+
+    if (isScanning) {
+        LyricsScanner(
+            song = song,
+            onClose = { isScanning = false },
+            onScanned = {
+                isScanning = false
+                viewModel.hasFailed = false
+                if (state.takeIn(it, isPiece = false)) viewModel.save()
+            },
+        )
+        return
+    }
 
     CompositionLocalProvider(LocalLyricsStyle provides style) {
         LyricsEditorContent(
@@ -191,6 +209,7 @@ private fun LyricsEditorPage(onClose: () -> Unit) {
                 if (pasted.isNotBlank() && state.takeIn(pasted, isPiece = true)) viewModel.save()
             },
             onFile = { pickFile.launch(arrayOf("*/*")) },
+            onScan = { isScanning = true },
             onRemove = { viewModel.save(null, then = onClose) },
             onNext = { if (state.useText()) viewModel.save() },
             onSavePlain = { if (state.useText()) viewModel.save(then = onClose) },
@@ -236,6 +255,7 @@ internal fun LyricsEditorContent(
     onClose: () -> Unit = {},
     onPaste: () -> Unit = {},
     onFile: () -> Unit = {},
+    onScan: () -> Unit = {},
     onRemove: () -> Unit = {},
     onNext: () -> Unit = {},
     onSavePlain: () -> Unit = {},
@@ -263,6 +283,9 @@ internal fun LyricsEditorContent(
                             color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (hasSong && state.step == LyricsEditorState.Step.Check) GlassButton(
+                        null, onScan, icon = R.drawable.qr_code_24px, description = stringResource(R.string.lyrics_scan),
+                    )
                     GlassButton(null, onClose, icon = R.drawable.close_24px, description = stringResource(R.string.player_close))
                 }
                 if (hasFailed) Note(stringResource(R.string.lyrics_own_failed))
@@ -273,7 +296,7 @@ internal fun LyricsEditorContent(
                 if (!hasSong) Note(stringResource(R.string.lyrics_own_nothing_plays))
                 else if (isOtherSong && state.step != LyricsEditorState.Step.Text) Note(stringResource(R.string.lyrics_own_other_song, title))
                 when (state.step) {
-                    LyricsEditorState.Step.Text -> TextStep(state, hasSong, hasOwn, onPaste, onFile, onRemove, onNext, onSavePlain)
+                    LyricsEditorState.Step.Text -> TextStep(state, hasSong, hasOwn, onPaste, onFile, onScan, onRemove, onNext, onSavePlain)
                     LyricsEditorState.Step.Tap -> TapStep(state, isOtherSong, isPlaying, exactPosition, songEnd, onPlayFrom, onTogglePause, onAllTapped)
                     LyricsEditorState.Step.Check -> CheckStep(state, isOtherSong, isPlaying, position, exactPosition, onPlayFrom, onTogglePause, onDone)
                 }
@@ -290,14 +313,16 @@ private fun Note(text: String) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.TextStep(
     state: LyricsEditorState, hasSong: Boolean, hasOwn: Boolean,
-    onPaste: () -> Unit, onFile: () -> Unit, onRemove: () -> Unit, onNext: () -> Unit, onSavePlain: () -> Unit,
+    onPaste: () -> Unit, onFile: () -> Unit, onScan: () -> Unit, onRemove: () -> Unit, onNext: () -> Unit, onSavePlain: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassButton(stringResource(R.string.lyrics_own_paste), onPaste)
         GlassButton(stringResource(R.string.lyrics_own_file), onFile)
+        GlassButton(stringResource(R.string.lyrics_scan), onScan, enabled = hasSong)
         if (hasOwn) GlassButton(stringResource(R.string.lyrics_own_remove), onRemove)
     }
     Box(Modifier.weight(1f).fillMaxWidth().glassPanel(RoundedCornerShape(28.dp)).padding(horizontal = 20.dp)) {

@@ -205,6 +205,13 @@ val OpenSourceLicenses = arrayOf(
         url = "https://github.com/KieronQuinn/Smartspacer",
     ),
     OpenSourceLibrary(
+        name = "ZXing",
+        description = "A library to read QR codes",
+        licenseName = R.string.apache_license_name,
+        licenseText = R.raw.license_apache_2,
+        url = "https://github.com/zxing/zxing",
+    ),
+    OpenSourceLibrary(
         name = "fzf",
         description = "A command-line fuzzy finder",
         licenseName = R.string.mit_license_name,

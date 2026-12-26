@@ -1236,6 +1236,17 @@
     <string name="lyrics_own_paste">Paste</string>
     <string name="lyrics_own_file">Open file</string>
     <string name="lyrics_own_remove">Remove</string>
+    <string name="lyrics_scan">Scan from PC</string>
+    <string name="lyrics_scan_title">Scan your lyrics</string>
+    <string name="lyrics_scan_hint">In Orbl Lyrics Studio, press \u201cSend to Orbl\u201d. Then hold your phone in front of the code.</string>
+    <string name="lyrics_scan_progress">Hold still: %1$d of %2$d</string>
+    <string name="lyrics_scan_other_code">This code has no lyrics from Orbl Lyrics Studio.</string>
+    <string name="lyrics_scan_other_song">These lyrics are for \u201c%1$s\u201d, but this song is \u201c%2$s\u201d.</string>
+    <string name="lyrics_scan_use_anyway">Use them for this song</string>
+    <string name="lyrics_scan_again">Scan again</string>
+    <string name="lyrics_scan_denied">Orbl needs the camera to read the codes. It keeps no pictures.</string>
+    <string name="lyrics_scan_settings">Open settings</string>
+    <string name="lyrics_scan_failed">The camera is not available. Is another app using it?</string>
     <string name="lyrics_own_continue">Next: match to the song</string>
     <string name="lyrics_own_save_plain">Save without timing</string>
     <string name="lyrics_own_nothing_plays">Play a song first. The lyrics are saved for the song that plays.</string>

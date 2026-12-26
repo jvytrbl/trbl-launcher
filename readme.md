@@ -52,6 +52,8 @@ Your home screen sees a lot, so Orbl asks for little.
 - No access to files, contacts, calls or your exact location, and no accessibility service.
 - Calendar, approximate location, notifications and usage access are optional, and only for the
   features that need them.
+- The camera is optional too. It is only used while you scan lyrics from your computer, and no
+  pictures are kept.
 - To find lyrics, the title, artist, album and length of the song are sent to LRCLIB and Better
   Lyrics. If you use the weather, the place is sent to the weather service, MET Norway unless you
   choose another one.
