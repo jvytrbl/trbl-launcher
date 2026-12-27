@@ -1,6 +1,7 @@
 package de.mm20.launcher2.icons
 
 import android.content.res.Resources
+import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
@@ -24,8 +25,24 @@ internal fun LauncherIcon.compact(resources: Resources, size: Int): LauncherIcon
 private fun LauncherIconLayer.compact(resources: Resources, size: Int): LauncherIconLayer = when (this) {
     is StaticIconLayer -> icon.compact(resources, size, scale).let { if (it === icon) this else copy(icon = it) }
     is MonochromeIconLayer -> icon.compact(resources, size, scale).let { if (it === icon) this else copy(icon = it) }
-    is TintedIconLayer -> icon.compact(resources, size, scale).let { if (it === icon) this else copy(icon = it) }
+    is TintedIconLayer -> icon.compact(resources, size, scale).shapeOnly(resources).let { if (it === icon) this else copy(icon = it) }
     else -> this
+}
+
+/**
+ * Only how opaque each pixel is: the colour is given to it when it is drawn, so the colours of the
+ * picture itself are never seen. Takes a quarter of the memory.
+ */
+private fun Drawable.shapeOnly(resources: Resources): Drawable {
+    if (this::class != BitmapDrawable::class) return this
+    val bitmap = (this as BitmapDrawable).bitmap ?: return this
+    if (bitmap.config == Bitmap.Config.ALPHA_8 || bitmap.width != bitmap.height) return this
+    return try {
+        val readable = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+        BitmapDrawable(resources, readable.extractAlpha())
+    } catch (_: Exception) {
+        this
+    }
 }
 
 private fun Drawable.compact(resources: Resources, size: Int, scale: Float): Drawable {

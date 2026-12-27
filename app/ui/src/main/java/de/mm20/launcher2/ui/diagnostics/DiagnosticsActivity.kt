@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.diagnostics
 
+import coil.imageLoader
+import de.mm20.launcher2.icons.IconService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -55,6 +57,7 @@ import org.koin.android.ext.android.inject
 /** Shows the performance report, to copy and send when the launcher feels slow */
 class DiagnosticsActivity : BaseActivity() {
     private val uiSettings: UiSettings by inject()
+    private val iconService: IconService by inject()
     private val widgetRepository: WidgetRepository by inject()
     private val notificationRepository: NotificationRepository by inject()
 
@@ -127,6 +130,9 @@ class DiagnosticsActivity : BaseActivity() {
             "Charging animation" to if (uiSettings.chargingAnimation.first() == true) "on" else "off",
             "Closes completely in other apps" to if (FullRest.isEnabled(this)) "yes, ${FullRest.count(this)} times" else "no",
             "Glass wallpaper" to if (GlassWallpaperStore.wallpaper.value != null) "set" else "not set",
+            "Kept icons" to "${iconService.cachedBytes / 1048576} MB",
+            "Kept covers and other pictures" to "${(imageLoader.memoryCache?.size ?: 0) / 1048576} MB",
+            "Kept wallpaper" to "${(GlassWallpaperStore.wallpaper.value?.image?.allocationByteCount ?: 0) / 1048576} MB",
             "Widgets on page 1" to widgetRepository.get(parent = WidgetScreenTarget.Default.id).first().size.toString(),
             "App pages" to (layout?.pages?.size ?: 0).toString(),
             "Apps on pages" to items.sumOf { it.keys.size }.toString(),

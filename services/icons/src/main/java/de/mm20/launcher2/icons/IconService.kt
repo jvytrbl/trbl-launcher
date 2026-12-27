@@ -1,5 +1,6 @@
 package de.mm20.launcher2.icons
 
+import android.graphics.drawable.BitmapDrawable
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import de.mm20.launcher2.preferences.ui.IconLook
@@ -87,6 +88,20 @@ class IconService internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val cache = LruCache<String, LauncherIcon>(350)
+
+    /** How much memory the pictures of the kept icons take */
+    val cachedBytes: Int
+        get() = cache.snapshot().values.sumOf { icon ->
+            if (icon !is StaticLauncherIcon) 0 else listOf(icon.foregroundLayer, icon.backgroundLayer).sumOf {
+                val drawable = when (it) {
+                    is StaticIconLayer -> it.icon
+                    is TintedIconLayer -> it.icon
+                    is MonochromeIconLayer -> it.icon
+                    else -> null
+                }
+                (drawable as? BitmapDrawable)?.bitmap?.allocationByteCount ?: 0
+            }
+        }
 
     private val iconProviders: MutableStateFlow<List<IconProvider>> = MutableStateFlow(listOf())
 

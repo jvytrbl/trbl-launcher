@@ -61,7 +61,7 @@ internal fun GlassStyleSettings(wallpaper: GlassWallpaper) {
         // Not for every step of the slider: it takes a moment
         snapshotFlow { GlassStyle.blur }.drop(1).collectLatest {
             delay(120)
-            GlassWallpaperStore.updateBlur()
+            GlassWallpaperStore.updateBlur(context)
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

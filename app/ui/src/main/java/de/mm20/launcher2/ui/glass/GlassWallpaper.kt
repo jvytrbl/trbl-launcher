@@ -1,5 +1,8 @@
 package de.mm20.launcher2.ui.glass
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.core.content.edit
 import android.app.WallpaperManager
 import android.content.Context
@@ -35,10 +38,28 @@ import kotlin.math.roundToInt
  * what is behind them. Android does not allow apps to read the system wallpaper.
  */
 class GlassWallpaper(
-    val image: Bitmap,
-    /** Downscaled and blurred copy of [image]. Computed once, because the wallpaper is static. */
+    image: Bitmap,
+    /** Downscaled and blurred copy of the picture. Computed once, because the wallpaper is static. */
     val blurred: Bitmap,
-)
+    /** Reads the picture again after [letGo] */
+    private val source: (() -> Bitmap?)? = null,
+) {
+    /** As large as the screen. Null while it is not needed, because the phone shows the same one. */
+    var image by mutableStateOf<Bitmap?>(image)
+        private set
+
+    /** Gives back the memory of the picture, if it can be read again */
+    fun letGo() {
+        if (source != null) image = null
+    }
+
+    suspend fun bringBack() {
+        if (image == null) image = withContext(Dispatchers.IO) { source?.invoke() }
+    }
+
+    /** The picture, to calculate something from it */
+    suspend fun read(): Bitmap? = (image ?: withContext(Dispatchers.IO) { source?.invoke() })?.let { readable(it) }
+}
 
 /** The scale and offset that make an image cover an area, like a center-cropped wallpaper. */
 internal class CoverTransform(imageWidth: Int, imageHeight: Int, area: Size) {
@@ -91,19 +112,18 @@ object GlassWallpaperStore {
             }
             val image = (if (file.exists()) BitmapFactory.decodeFile(file.path) else null) ?: return@withLock false
             preferences(context).edit { putBoolean(KEY_ENABLED, true) }
-            _wallpaper.value = create(image)
+            _wallpaper.value = create(image, file)
             loaded = true
             true
         }
     }
 
     /** Blurs the wallpaper again after the user has changed how much */
-    suspend fun updateBlur() = withContext(Dispatchers.Default) {
+    suspend fun updateBlur(context: Context) = withContext(Dispatchers.Default) {
         mutex.withLock {
             val current = _wallpaper.value ?: return@withLock
-            val density = Resources.getSystem().displayMetrics.density
-            val image = readable(current.image)
-            _wallpaper.value = GlassWallpaper(current.image, blurForScreen(image, GlassStyle.blur * density))
+            val image = current.read() ?: return@withLock
+            _wallpaper.value = create(image, file(context))
         }
     }
 
@@ -135,7 +155,7 @@ object GlassWallpaperStore {
                 Log.e("GlassWallpaper", "Saved wallpaper could not be decoded")
                 return@withLock
             }
-            _wallpaper.value = create(image)
+            _wallpaper.value = create(image, file)
         }
     }
 
@@ -185,7 +205,7 @@ object GlassWallpaperStore {
                         }
                     }
                     if (!tempFile.renameTo(file)) throw IOException("Wallpaper could not be saved")
-                    _wallpaper.value = create(image)
+                    _wallpaper.value = create(image, file)
                     // Choosing a picture turns the glass on
                     preferences(context).edit { putBoolean(KEY_ENABLED, true).putInt(KEY_WALLPAPER_ID, 0) }
                     _hasPicture.value = true
@@ -201,9 +221,11 @@ object GlassWallpaperStore {
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
 
-    private fun create(image: Bitmap): GlassWallpaper {
+    private fun create(image: Bitmap, file: File): GlassWallpaper {
         val density = Resources.getSystem().displayMetrics.density
-        return GlassWallpaper(onGpu(image), blurForScreen(image, GlassStyle.blur * density))
+        return GlassWallpaper(onGpu(image), blurForScreen(image, GlassStyle.blur * density)) {
+            BitmapFactory.decodeFile(file.path)?.let(::onGpu)
+        }
     }
 
     /** The same picture in the memory of the graphics chip only, instead of there and in the launcher's */

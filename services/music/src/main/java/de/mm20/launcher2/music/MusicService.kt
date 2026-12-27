@@ -22,6 +22,7 @@ import androidx.core.content.edit
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
 import coil.request.ImageRequest
+import coil.size.Precision
 import coil.size.Scale
 import de.mm20.launcher2.crashreporter.CrashReporter
 import de.mm20.launcher2.notifications.Notification
@@ -364,6 +365,8 @@ internal class MusicServiceImpl(
                         val request = ImageRequest.Builder(context)
                             .data(file)
                             .size(size)
+                            // Never larger than it is: that takes memory and shows nothing more
+                            .precision(Precision.INEXACT)
                             .build()
                         context.imageLoader.execute(request).drawable?.toBitmap()
                     }
@@ -572,6 +575,7 @@ internal class MusicServiceImpl(
                 .data(uri)
                 .size(size)
                 .scale(Scale.FILL)
+                .precision(Precision.INEXACT)
                 .target {
                     bitmap = it.toBitmap()
                 }
@@ -590,6 +594,7 @@ internal class MusicServiceImpl(
             val request = ImageRequest.Builder(context).data(bitmap)
                 .size(size)
                 .scale(Scale.FILL)
+                .precision(Precision.INEXACT)
                 .build()
             context.imageLoader.execute(request).drawable?.toBitmap()
         }

@@ -1,8 +1,11 @@
 package de.mm20.launcher2
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.decode.SvgDecoder
 import de.mm20.launcher2.applications.applicationsModule
 import de.mm20.launcher2.appshortcuts.appShortcutsModule
@@ -39,6 +42,8 @@ import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
 import kotlin.coroutines.CoroutineContext
+
+private const val PictureCacheBytes = 8 * 1024 * 1024
 
 class LauncherApplication : Application(), CoroutineScope, ImageLoaderFactory {
 
@@ -89,11 +94,23 @@ class LauncherApplication : Application(), CoroutineScope, ImageLoaderFactory {
         }
     }
 
+    /**
+     * Android tells apps to let go of everything only when they are the next to be closed, which a
+     * launcher never is. So it lets go as soon as nothing of it is seen anymore. What is still shown
+     * when it comes back, such as the cover of the song, is kept by those who show it.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) imageLoader.memoryCache?.clear()
+    }
+
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(applicationContext)
             .components {
                 add(SvgDecoder.Factory())
             }
+            // By default, it keeps up to a fifth of what the launcher may use: all covers of the last hour
+            .memoryCache { MemoryCache.Builder(this).maxSizeBytes(PictureCacheBytes).build() }
             .crossfade(true)
             .crossfade(200)
             .build()

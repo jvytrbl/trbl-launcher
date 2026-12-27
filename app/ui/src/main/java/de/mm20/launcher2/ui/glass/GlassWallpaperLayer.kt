@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.glass
 
+import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.setValue
@@ -43,14 +44,21 @@ fun GlassWallpaperLayer(
     blurRadius: Dp = 0.dp,
     blurProgress: () -> Float = { 0f },
     dim: Boolean = false,
-    /** Whether the same picture is behind the launcher anyway. Slow phones do not draw it again. */
+    /** Whether the same picture is behind the launcher anyway. Then it is neither kept nor drawn again. */
     isBehind: Boolean = false,
 ) {
-    val image = remember(wallpaper) { wallpaper.image.asImageBitmap() }
+    val image = remember(wallpaper.image) { wallpaper.image?.asImageBitmap() }
+    LaunchedEffect(wallpaper, isBehind) {
+        if (isBehind) {
+            // Not at once: it may only be on its way to another one
+            delay(2000)
+            wallpaper.letGo()
+        } else wallpaper.bringBack()
+    }
     val sigma = with(LocalDensity.current) { blurRadius.toPx() / 2f }
     val blurred by produceState<ImageBitmap?>(null, wallpaper, sigma) {
         value = if (sigma <= 0f) null else withContext(Dispatchers.Default) {
-            blurForScreen(readable(wallpaper.image), sigma).asImageBitmap()
+            wallpaper.read()?.let { blurForScreen(it, sigma).asImageBitmap() }
         }
     }
     // Slow phones get one that fits the screen, dot for dot: making a larger one smaller in each
@@ -59,7 +67,7 @@ fun GlassWallpaperLayer(
     val isLight = GlassStyle.isLight
     val fitting by produceState<ImageBitmap?>(null, wallpaper, screen, isLight, isBehind) {
         value = if (!isLight || isBehind || screen.width == 0 || screen.height == 0) null else withContext(Dispatchers.Default) {
-            fit(readable(wallpaper.image), screen).asImageBitmap()
+            wallpaper.read()?.let { fit(it, screen).asImageBitmap() }
         }
     }
     LaunchedEffect(isBehind) { Log.i("GlassWallpaper", "The phone's wallpaper is the same picture: $isBehind") }
@@ -67,10 +75,10 @@ fun GlassWallpaperLayer(
         val blur = blurred
         val fitted = fitting
         val progress = if (blur == null) 0f else blurProgress().coerceIn(0f, 1f)
-        if (progress < 1f && !(isBehind && GlassStyle.isLight && !DrawParts.ownWallpaper)) {
+        if (progress < 1f && !(isBehind && !DrawParts.ownWallpaper)) {
             if (fitted != null && fitted.width == size.width.toInt() && fitted.height == size.height.toInt()) {
                 drawImage(fitted, filterQuality = FilterQuality.None)
-            } else drawCover(image, 1f)
+            } else if (image != null) drawCover(image, 1f)
         }
         if (blur != null && progress > 0f) drawCover(blur, progress)
         if (dim) drawRect(Color.Black.copy(alpha = WallpaperDimAlpha))
