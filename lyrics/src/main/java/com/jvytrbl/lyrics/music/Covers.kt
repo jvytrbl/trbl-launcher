@@ -58,7 +58,8 @@ internal object Covers {
     } catch (e: IOException) {
         Log.w("OrblLyrics", "Cover could not be loaded", e)
         null
-    } catch (e: SecurityException) {
+    } catch (e: RuntimeException) {
+        // Not allowed, or whatever goes wrong in the other app: a song without its cover is still a song
         Log.w("OrblLyrics", "Cover may not be read", e)
         null
     }

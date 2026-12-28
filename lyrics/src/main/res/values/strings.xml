@@ -22,6 +22,9 @@
     <string name="start_add_normal">Add the player</string>
     <string name="start_add_slim">Add the slim player</string>
     <string name="start_add_by_hand">Hold an empty spot on your home screen, and choose Orbl Lyrics under Widgets.</string>
+    <string name="start_playing">Now: %1$s</string>
+    <string name="start_report">Copy a report</string>
+    <string name="start_report_done">Copied</string>
     <string name="start_open">Open the player</string>
     <string name="start_network">To find lyrics, the title, artist, album and length of the song are sent to LRCLIB and Better Lyrics. Nothing else leaves your phone.</string>
 </resources>

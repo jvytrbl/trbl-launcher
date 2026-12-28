@@ -1,6 +1,10 @@
 package com.jvytrbl.lyrics
 
 import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -77,6 +81,11 @@ private fun StartPage() {
         onAllow = { openAccessSettings(context) },
         onAdd = { AppWidgetManager.getInstance(context)?.requestPinAppWidget(ComponentName(context, it), null, null) },
         onOpen = { PlayerActivity.open(context) },
+        playing = Music.song.collectAsStateWithLifecycle().value?.let { if (it.artist.isBlank()) it.title else "${it.title} · ${it.artist}" },
+        onReport = {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Orbl Lyrics", Music.report()))
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.start_report_done, Toast.LENGTH_SHORT).show()
+        },
     )
 }
 
@@ -84,6 +93,7 @@ private fun StartPage() {
 internal fun StartContent(
     isAllowed: Boolean, canAdd: Boolean,
     onAllow: () -> Unit = {}, onAdd: (Class<*>) -> Unit = {}, onOpen: () -> Unit = {},
+    playing: String? = null, onReport: () -> Unit = {},
 ) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(
@@ -95,6 +105,7 @@ internal fun StartContent(
             Text(stringResource(R.string.start_title), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier)
             Card(R.string.start_access, if (isAllowed) R.string.start_access_done else R.string.start_access_why) {
+                if (isAllowed && playing != null) Text(stringResource(R.string.start_playing, playing), style = MaterialTheme.typography.titleMedium)
                 if (!isAllowed) GlassButton(stringResource(R.string.start_access_button), onAllow, Modifier.fillMaxWidth(), isMain = true)
             }
             Card(R.string.start_widgets, if (canAdd) R.string.start_widgets_why else R.string.start_add_by_hand) {
@@ -108,6 +119,7 @@ internal fun StartContent(
                 stringResource(R.string.start_network), style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(horizontal = 4.dp),
             )
+            GlassButton(stringResource(R.string.start_report), onReport)
         }
     }
 }

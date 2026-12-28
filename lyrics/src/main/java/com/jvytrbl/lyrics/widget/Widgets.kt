@@ -64,11 +64,18 @@ internal object Widgets {
         val cover = if (song == null) null else Music.cover(CoverPixels)
         val square = cover?.rounded(0.17f)
         val round = cover?.let { Bitmap.createScaledBitmap(it, SlimPixels, SlimPixels, true).rounded(0.5f) }
+        Music.note("widgets ${ids.size}, song ${song != null}, playing $isPlaying, cover ${cover?.width}")
         for (id in ids) {
             val views = if (song == null) rest(context) else responsive(manager.getAppWidgetOptions(id)) { width, height ->
                 playing(context, WidgetShape.of(width, height), song, isPlaying, square, round)
             }
-            manager.updateAppWidget(id, views)
+            try {
+                manager.updateAppWidget(id, views)
+            } catch (e: RuntimeException) {
+                // Better without its cover than with the last song
+                Music.note("widget: ${e.javaClass.simpleName} ${e.message?.take(120)}")
+                if (song != null) manager.updateAppWidget(id, playing(context, WidgetShape.of(300, 146), song, isPlaying, null, null))
+            }
         }
     }
 

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -69,6 +70,9 @@ object Music {
 
     fun start(context: Context) {
         app = context.applicationContext
+        // For as long as the app lives, as it is the app
+        app.getSystemService(AudioManager::class.java).registerAudioPlaybackCallback(soundsChanged, main)
+        note("started")
     }
 
     /** Whether Android lets this app see what is playing */
@@ -79,71 +83,125 @@ object Music {
     // ---- which player
 
     private var isConnected = false
-    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { choose(it.orEmpty()) }
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { choose(it.orEmpty(), "changed") }
 
-    /** On the main thread. Also called by the player page and the buttons, which may come before the listener. */
+    /**
+     * On the main thread. Also called by the player page, the start page and the buttons: whatever went
+     * wrong before, it looks again from the beginning.
+     */
     fun connect() {
-        if (isConnected || !isAllowed(app)) return
         val manager = app.getSystemService(MediaSessionManager::class.java)
-        val component = MusicListener.component(app)
+        manager.removeOnActiveSessionsChangedListener(sessionsChanged)
+        isConnected = false
+        if (!isAllowed(app)) return follow(null)
         try {
-            manager.addOnActiveSessionsChangedListener(sessionsChanged, component, main)
+            manager.addOnActiveSessionsChangedListener(sessionsChanged, MusicListener.component(app), main)
             isConnected = true
-            choose(manager.getActiveSessions(component))
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
             // The access was taken away in this moment
-            disconnect()
+            note("refused: ${e.message}")
+            return follow(null)
         }
+        look("connected")
     }
 
     fun disconnect() {
+        note("disconnected")
         app.getSystemService(MediaSessionManager::class.java).removeOnActiveSessionsChangedListener(sessionsChanged)
         isConnected = false
         follow(null)
     }
 
-    private fun choose(sessions: List<MediaController>) {
+    /** Asks for all players again */
+    private fun look(why: String) {
+        if (!isConnected) return
+        try {
+            choose(app.getSystemService(MediaSessionManager::class.java).getActiveSessions(MusicListener.component(app)), why)
+        } catch (e: SecurityException) {
+            note("refused: ${e.message}")
+        }
+    }
+
+    /**
+     * A second way to notice that music has started: a phone says so whenever any app begins to play,
+     * also if the players themselves were missed.
+     */
+    private val soundsChanged = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
+            if (_song.value != null && state.value?.state == android.media.session.PlaybackState.STATE_PLAYING) return
+            main.removeCallbacks(lookSoon)
+            main.postDelayed(lookSoon, 600)
+        }
+    }
+    private val lookSoon = Runnable { look("sound") }
+
+    private fun choose(sessions: List<MediaController>, why: String) {
         val players = musicApps()
         val known = sessions.filter { it.packageName in players }
-        val current = controller.value
-        follow(
-            known.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING }
-                ?: known.firstOrNull { it.sessionToken == current?.sessionToken }
-                ?: known.firstOrNull()
-        )
+        val current = follower?.controller
+        val next = known.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING }
+            ?: known.firstOrNull { it.sessionToken == current?.sessionToken }
+            ?: known.firstOrNull()
+        note("$why: ${sessions.size} players, ${known.size} for music" + if (next == null) "" else ", ${next.packageName}")
+        follow(next)
     }
 
     private fun musicApps(): Set<String> = listOf(
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC), Intent("android.intent.action.MUSIC_PLAYER"),
     ).flatMap { intent -> app.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName } }.toSet()
 
-    private val callback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = show(metadata)
-        override fun onPlaybackStateChanged(new: android.media.session.PlaybackState?) { state.value = new }
-        override fun onSessionDestroyed() = follow(null)
+    /** One for each player that is followed: what an earlier one still says does not count anymore */
+    private class Follower(val controller: MediaController) : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) { if (follower === this) show(metadata) }
+        override fun onPlaybackStateChanged(new: android.media.session.PlaybackState?) { if (follower === this) state.value = new }
+        override fun onSessionDestroyed() {
+            if (follower !== this) return
+            follow(null)
+            // It may have started a new one already
+            look("ended")
+        }
     }
 
+    private var follower: Follower? = null
+
     private fun follow(next: MediaController?) {
-        val current = controller.value
-        if (next?.sessionToken == current?.sessionToken) return
-        current?.unregisterCallback(callback)
-        controller.value = next
+        val current = follower
+        if (next != null && next.sessionToken == current?.controller?.sessionToken) {
+            // The same one: what it shows may have been missed
+            state.value = next.playbackState
+            return show(next.metadata)
+        }
+        current?.controller?.unregisterCallback(current)
+        main.removeCallbacks(showLater)
         if (next == null) {
+            follower = null
+            controller.value = null
             _song.value = null
             state.value = null
             return
         }
         lastPlayer = next.packageName
-        next.registerCallback(callback, main)
+        val new = Follower(next)
+        follower = new
+        controller.value = next
+        next.registerCallback(new, main)
         state.value = next.playbackState
         show(next.metadata)
     }
 
-    private fun show(metadata: MediaMetadata?) {
+    /** Some players name the song only a moment after they have started */
+    private val showLater = Runnable { follower?.controller?.metadata?.let { show(it, isLate = true) } }
+
+    private fun show(metadata: MediaMetadata?, isLate: Boolean = false) {
+        main.removeCallbacks(showLater)
         val player = controller.value?.packageName
         val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
         if (metadata == null || player == null || title.isNullOrBlank()) {
             _song.value = null
+            if (player != null && !isLate) {
+                note("no title yet")
+                main.postDelayed(showLater, 1500)
+            }
             return
         }
         _song.value = Song(
@@ -155,6 +213,29 @@ object Music {
             coverKey = Covers.key(metadata),
             player = player,
         )
+    }
+
+    // ---- for finding mistakes: what has happened lately, without any titles
+
+    private val notes = ArrayDeque<String>()
+
+    @Synchronized
+    fun note(text: String) {
+        notes.addLast(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date()) + " " + text)
+        while (notes.size > 40) notes.removeFirst()
+    }
+
+    @Synchronized
+    fun report(): String = buildString {
+        appendLine("Orbl Lyrics ${app.packageManager.getPackageInfo(app.packageName, 0).versionName}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}")
+        appendLine("allowed ${isAllowed(app)}, connected $isConnected, song ${_song.value != null}, state ${state.value?.state}")
+        try {
+            for (it in app.getSystemService(MediaSessionManager::class.java).getActiveSessions(MusicListener.component(app)))
+                appendLine("- ${it.packageName}: state ${it.playbackState?.state}, title ${it.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) != null}, music app ${it.packageName in musicApps()}")
+        } catch (e: SecurityException) {
+            appendLine("- ${e.message}")
+        }
+        for (it in notes) appendLine(it)
     }
 
     var lastPlayer: String?
