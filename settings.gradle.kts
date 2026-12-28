@@ -56,3 +56,6 @@ include(":core:devicepose")
 include(":core:profiles")
 include(":data:i18n")
 include(":services:feed")
+
+// Orbl Lyrics: the player, lyrics and widgets as an app of their own, for any launcher
+include(":lyrics")

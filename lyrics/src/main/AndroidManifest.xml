@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- To look up lyrics -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only asked for when lyrics are scanned from a computer -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+    <!-- Which apps play music -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_MUSIC" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MUSIC_PLAYER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".LyricsApp"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Lyrics">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- In a task of its own, so that Back leads to where it was opened -->
+        <activity
+            android:name=".player.PlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.jvytrbl.lyrics.player" />
+
+        <activity
+            android:name=".player.LyricsEditorActivity"
+            android:exported="false"
+            android:taskAffinity="com.jvytrbl.lyrics.player"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Android only tells apps with notification access what is playing. The notifications
+             themselves are of no use here, so none of them is asked for. -->
+        <service
+            android:name=".music.MusicListener"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="conversations|alerting|silent|ongoing" />
+        </service>
+
+        <receiver
+            android:name=".widget.NormalWidget"
+            android:exported="false"
+            android:label="@string/widget_normal">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_normal" />
+        </receiver>
+        <receiver
+            android:name=".widget.SlimWidget"
+            android:exported="false"
+            android:label="@string/widget_slim">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_slim" />
+        </receiver>
+        <receiver
+            android:name=".widget.WidgetButtons"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Orbl Lyrics</string>
+    <string name="widget_normal">Player</string>
+    <string name="widget_slim">Player, slim</string>
+    <string name="widget_normal_description">Cover, song and buttons. Tap it for the lyrics.</string>
+    <string name="widget_slim_description">The player in one row. Tap it for the lyrics.</string>
+    <string name="widget_sample_title">Evening Drive</string>
+    <string name="widget_sample_artist">Placeholder Band</string>
+    <string name="widget_rest">Nothing playing</string>
+    <string name="widget_rest_open">Tap to open %1$s</string>
+    <string name="widget_rest_start">Start a song, and it appears here.</string>
+    <string name="widget_setup">One step left</string>
+    <string name="widget_setup_hint">Tap to let it see what is playing.</string>
+    <string name="start_title">Orbl Lyrics</string>
+    <string name="start_access">See what is playing</string>
+    <string name="start_access_why">Android only tells apps with notification access which song is playing. Orbl Lyrics reads none of your notifications.</string>
+    <string name="start_access_done">Allowed. The song that plays shows up by itself.</string>
+    <string name="start_access_button">Allow</string>
+    <string name="start_widgets">Put it on your home screen</string>
+    <string name="start_widgets_why">Hold a widget there to make it wider, taller or smaller.</string>
+    <string name="start_add_normal">Add the player</string>
+    <string name="start_add_slim">Add the slim player</string>
+    <string name="start_add_by_hand">Hold an empty spot on your home screen, and choose Orbl Lyrics under Widgets.</string>
+    <string name="start_open">Open the player</string>
+    <string name="start_network">To find lyrics, the title, artist, album and length of the song are sent to LRCLIB and Better Lyrics. Nothing else leaves your phone.</string>
+</resources>

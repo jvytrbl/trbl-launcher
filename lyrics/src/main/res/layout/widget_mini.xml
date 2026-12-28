@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_card"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:padding="10dp"
+    android:theme="@android:style/Theme.DeviceDefault">
+<ImageView
+    android:id="@+id/cover"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no"
+    android:scaleType="fitCenter"
+    android:src="@drawable/widget_no_cover" />
+<FrameLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="8dp">
+<ImageView
+    android:id="@+id/play"
+    android:layout_width="46dp"
+    android:layout_height="46dp"
+    android:layout_gravity="bottom|end"
+    android:background="@drawable/widget_button_main"
+    android:contentDescription="@string/music_widget_play"
+    android:padding="12dp"
+    android:src="@drawable/ic_play" />
+</FrameLayout>
+</FrameLayout>
