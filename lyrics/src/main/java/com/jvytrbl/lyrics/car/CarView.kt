@@ -51,13 +51,16 @@ internal class CarView(context: Context, private val buttonsDo: CarButtons) : Vi
     private val normal = face(430)
     private var u = 1f
     private var shown: CarSong? = null
-    private val flow = Flow()
-    private var soft = softColors(null); private var softBefore = soft
+    private val flow = Flow().apply { colors(Nothing.soft, Nothing.soft) }
+    private var soft = Nothing.soft; private var softBefore = soft
     private var changedAt = 0L
     private var time = 14f; private var speed = 0f; private var last = 0L
     private var pressed = -1; private var pressedAt = 0L
     private var downY = 0f; private var moved = false; private var dragged = 0f; private var letGo = 0L
 
+    private val small = RenderNode("colours").apply { setUseCompositingLayer(true, Paint(Paint.FILTER_BITMAP_FLAG)) }; private var smallAt = 0L
+    /** Cover, name and buttons, which rest most of the time */
+    private val side = RenderNode("side").apply { setUseCompositingLayer(true, null) }; private var sideOf: Any? = null
     private val back = Paint(); private val art = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -75,6 +78,21 @@ internal class CarView(context: Context, private val buttonsDo: CarButtons) : Vi
     }
     private inner class Row(val line: Lyrics.Line, width: Int) {
         var lit = 0; var past = false; var size = .8f; var top = 0f
+        // The words as a finished picture, with room for their glow. Only made again when a word lights up.
+        private val node = RenderNode("line").apply { setUseCompositingLayer(true, null) }
+        private var drawnLit = -1; private var drawnPast = false
+        fun draw(c: Canvas, x: Float, y: Float) {
+            val room = (3 * u).toInt(); val h = layout.height
+            if (drawnLit != lit || drawnPast != past || !node.hasDisplayList()) {
+                drawnLit = lit; drawnPast = past
+                node.setPosition(0, 0, layout.width + 2 * room, h + 2 * room)
+                node.pivotX = room.toFloat(); node.pivotY = room + h / 2f
+                val into = node.beginRecording(); into.translate(room.toFloat(), room.toFloat()); layout.draw(into); node.endRecording()
+            }
+            node.scaleX = size; node.scaleY = size; node.translationX = x - room; node.translationY = y - room
+            c.drawRenderNode(node)
+        }
+        fun letGo() = node.discardDisplayList()
         val count: Int
         val layout: StaticLayout
         init {
@@ -93,7 +111,7 @@ internal class CarView(context: Context, private val buttonsDo: CarButtons) : Vi
         }
     }
     private var rows = emptyList<Row>(); private var rowsOf: Lyrics? = null
-    private var scroll = Float.NaN
+    private var scroll = Float.NaN; private var isMoving = false
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         u = min(w / 92.6f, h / 50f); words.textSize = 4.7f * u; rowsOf = null; scroll = Float.NaN
@@ -104,17 +122,25 @@ internal class CarView(context: Context, private val buttonsDo: CarButtons) : Vi
         val dt = if (last == 0L) 0f else min(.1f, (now - last) / 1000f); last = now
         val track = song ?: Nothing
         if (track !== shown) {
-            // The same song again only brings its cover
-            val first = shown == null; shown = track; softBefore = soft; soft = softColors(track.art); if (first) softBefore = soft
-            flow.colors(softBefore, soft); changedAt = now
+            shown = track
+            if (track.soft !== soft) { softBefore = soft; soft = track.soft; flow.colors(softBefore, soft); changedAt = now }
         }
         speed += ((if (isPlaying && showsLyrics) 1f else 0f) - speed) * min(1f, dt * 3); time += dt * speed
         val k = min(1f, (now - changedAt) / 900f)
-        back.shader = flow.at(width.toFloat(), height.toFloat(), time, k)
-        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), back)
+        // Soft colours need no sharp picture: a small one, made larger, and a new one only 20 times a second
+        if (!small.hasDisplayList() || k < 1f && now - smallAt >= 32 || speed > .01f && now - smallAt >= 48) {
+            smallAt = now
+            val w = width / Coarse + 2; val h = height / Coarse + 2
+            back.shader = flow.at(w.toFloat(), h.toFloat(), time, k)
+            small.setPosition(0, 0, w, h)
+            small.beginRecording().drawRect(0f, 0f, w.toFloat(), h.toFloat(), back); small.endRecording()
+        }
+        c.save(); c.scale(Coarse.toFloat(), Coarse.toFloat()); c.translate(-1f, -1f); c.drawRenderNode(small); c.restore()
         if (showsLyrics) drawLyrics(c, track, dt, now) else drawPlayer(c, track)
         closeButton(c)
-        if (isAttachedToWindow && (isPlaying || now < awakeUntil)) postInvalidateOnAnimation()
+        if (!isAttachedToWindow || !isPlaying && now >= awakeUntil) return
+        // Quick while something moves, and calm while only the colours flow: each picture is sent to the car
+        if (isMoving || k < 1f || now < awakeUntil - 3000) postInvalidateOnAnimation() else postInvalidateDelayed(33)
     }
 
     private fun drawLyrics(c: Canvas, track: CarSong, dt: Float, now: Long) {
@@ -134,23 +160,33 @@ internal class CarView(context: Context, private val buttonsDo: CarButtons) : Vi
             text(c, context.getString(say), left, height / 2f, 3.2f * u, bold, 255, room.toFloat())
         } else {
             val aim = rows[at.coerceAtLeast(0)].let { it.top + it.layout.height / 2f }
+            isMoving = scroll.isNaN() || abs(aim - scroll) > .5f || dragged != 0f && isSynced
             scroll = if (scroll.isNaN()) aim else scroll + (aim - scroll) * (1 - exp(-dt * 6.5f))
             // What the finger scrolled comes back a moment after it is let go
-            if (isSynced && letGo > 0 && now - letGo > 2500) dragged *= exp(-dt * 5)
+            if (isSynced && letGo > 0 && now - letGo > 2500) { dragged *= exp(-dt * 5); if (abs(dragged) < .5f) dragged = 0f }
             rows.forEachIndexed { i, r ->
                 val on = i == at
                 r.size += ((if (on) 1f else .8f) - r.size) * min(1f, dt * 7); r.past = i < at || !isSynced
                 // A second voice sings along with the line before it
                 r.lit = if (on || isSynced && r.line.isBackground && pos in r.line.start..r.line.end) r.litAt(pos) else 0
                 val y = top(r)
-                if (y + r.layout.height < 0 || y > height) return@forEachIndexed
-                c.save(); c.translate(left, y); c.scale(r.size, r.size, 0f, r.layout.height / 2f); r.layout.draw(c); c.restore()
+                if (y + r.layout.height < 0 || y > height) { r.letGo(); return@forEachIndexed }
+                r.draw(c, left, y)
             }
         }
-        fill.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), intArrayOf(0, -1, -1, 0), floatArrayOf(.02f, .24f, .74f, .98f), Shader.TileMode.CLAMP)
+        // Clear of the button in the corner above, and of the one that Android Auto has below
+        fill.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), intArrayOf(0, -1, -1, 0), floatArrayOf(.12f, .3f, .7f, .95f), Shader.TileMode.CLAMP)
         fill.blendMode = BlendMode.DST_IN; c.drawRect(0f, 0f, right, height.toFloat(), fill); fill.blendMode = null; fill.shader = null
         c.restore()
 
+        val state = listOf<Any>(track, isPlaying, pressed, now - pressedAt < 120, width, height)
+        if (this.side.hasDisplayList() && sideOf == state) { c.drawRenderNode(this.side); return }
+        sideOf = state
+        this.side.setPosition((right - 4 * u).toInt(), 0, width, height)
+        val into = this.side.beginRecording(); into.translate(-(right - 4 * u).toInt().toFloat(), 0f); drawSide(into, track, right, side); this.side.endRecording()
+        c.drawRenderNode(this.side)
+    }
+    private fun drawSide(c: Canvas, track: CarSong, right: Float, side: Float) {
         val high = side + 15.2f * u; val y = (height - high) / 2
         cover.set(right, y, right + side, y + side); drawCover(c, track, 2f * u)
         text(c, track.title.ifEmpty { context.getString(R.string.widget_rest) }, right, y + side + 4.1f * u, 2.5f * u, bold, 255, side)
@@ -258,10 +294,12 @@ internal class CarView(context: Context, private val buttonsDo: CarButtons) : Vi
         c.drawLine(x - g, y - g, x + g, y + g, edge); c.drawLine(x - g, y + g, x + g, y - g, edge)
     }
 
-    private companion object { val Nothing = CarSong("", "", null, 0) }
+    private companion object { const val Coarse = 8
+        val Nothing = CarSong("", "", null, 0, softColors(null)) }
 }
 
-internal class CarSong(val title: String, val artist: String, val art: Bitmap?, val duration: Long)
+/** [soft] takes a moment to make: not on the main thread */
+internal class CarSong(val title: String, val artist: String, val art: Bitmap?, val duration: Long, val soft: Bitmap)
 
 internal interface CarButtons {
     fun previous(); fun toggle(); fun next(); fun seek(to: Long); fun close()

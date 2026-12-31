@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.jvytrbl.lyrics.car.DriveService
 import com.jvytrbl.lyrics.music.Music
 import com.jvytrbl.lyrics.music.MusicListener
 import com.jvytrbl.lyrics.player.GlassButton
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
 private fun StartPage() {
     val context = LocalContext.current
     var isAllowed by remember { mutableStateOf(Music.isAllowed(context)) }
+    var isDriving by remember { mutableStateOf(DriveService.isOn(context)) }
     LifecycleResumeEffect(Unit) {
         isAllowed = Music.isAllowed(context)
         Music.connect()
@@ -82,6 +84,8 @@ private fun StartPage() {
         onAdd = { AppWidgetManager.getInstance(context)?.requestPinAppWidget(ComponentName(context, it), null, null) },
         onOpen = { PlayerActivity.open(context) },
         playing = Music.song.collectAsStateWithLifecycle().value?.let { if (it.artist.isBlank()) it.title else "${it.title} · ${it.artist}" },
+        isDriving = isDriving,
+        onDriving = { DriveService.turn(context, !isDriving); isDriving = !isDriving },
         onReport = {
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Orbl Lyrics", Music.report()))
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.start_report_done, Toast.LENGTH_SHORT).show()
@@ -93,7 +97,7 @@ private fun StartPage() {
 internal fun StartContent(
     isAllowed: Boolean, canAdd: Boolean,
     onAllow: () -> Unit = {}, onAdd: (Class<*>) -> Unit = {}, onOpen: () -> Unit = {},
-    playing: String? = null, onReport: () -> Unit = {},
+    playing: String? = null, onReport: () -> Unit = {}, isDriving: Boolean = true, onDriving: (() -> Unit)? = null,
 ) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(
@@ -113,6 +117,9 @@ internal fun StartContent(
                     GlassButton(stringResource(R.string.start_add_normal), { onAdd(NormalWidget::class.java) }, Modifier.fillMaxWidth(), isMain = isAllowed)
                     GlassButton(stringResource(R.string.start_add_slim), { onAdd(SlimWidget::class.java) }, Modifier.fillMaxWidth())
                 }
+            }
+            if (isAllowed && onDriving != null) Card(R.string.start_car_title, R.string.start_car) {
+                GlassButton(stringResource(if (isDriving) R.string.car_drive_on else R.string.car_drive_off), onDriving, Modifier.fillMaxWidth())
             }
             if (isAllowed) GlassButton(stringResource(R.string.start_open), onOpen, Modifier.fillMaxWidth())
             Text(

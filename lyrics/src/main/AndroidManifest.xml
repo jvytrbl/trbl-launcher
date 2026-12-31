@@ -69,6 +69,19 @@
             </intent-filter>
         </activity>
 
+        <!-- The player in the car while it drives, drawn by Android Auto. Only Android Auto gets an answer. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <service
+            android:name=".car.DriveService"
+            android:exported="true"
+            android:label="@string/car_drive">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
         <!-- Android only tells apps with notification access what is playing. The notifications
              themselves are of no use here, so none of them is asked for. -->
         <service

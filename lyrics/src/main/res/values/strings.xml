@@ -22,6 +22,12 @@
     <string name="start_add_normal">Add the player</string>
     <string name="start_add_slim">Add the slim player</string>
     <string name="start_add_by_hand">Hold an empty spot on your home screen, and choose Orbl Lyrics under Widgets.</string>
+    <string name="car_drive">Orbl Player</string>
+    <string name="car_allow">Open Orbl Lyrics on your phone first</string>
+    <string name="car_drive_on">Driving player: on</string>
+    <string name="car_drive_off">Driving player: off</string>
+    <string name="start_car_title">In the car</string>
+    <string name="start_car">While you drive: cover and buttons. While you are parked: the lyrics page too.</string>
     <string name="car_start_music">Start a song on your phone</string>
     <string name="car_looking">Looking for lyrics…</string>
     <string name="car_no_lyrics">No lyrics for this song</string>

@@ -14,6 +14,7 @@ import android.media.session.MediaSessionManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -329,12 +330,20 @@ object Music {
         if (state.value?.state == android.media.session.PlaybackState.STATE_PLAYING) controls.pause() else controls.play()
     }
 
+    fun play() = controller.value?.transportControls?.play() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+    fun pause() { controller.value?.transportControls?.pause() }
     fun next() = controller.value?.transportControls?.skipToNext() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
     fun previous() = controller.value?.transportControls?.skipToPrevious() ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
     fun seekTo(position: Long) { controller.value?.transportControls?.seekTo(position) }
 
+    private var lastKey = -1000L
+
     /** Reaches the last player even if it has stopped */
     private fun mediaKey(code: Int) {
+        // It could come back through the driving player, and go round in circles
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastKey < 1000) return
+        lastKey = now
         val audio = app.getSystemService(AudioManager::class.java)
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))

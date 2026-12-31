@@ -2,7 +2,15 @@ package com.jvytrbl.lyrics.car
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import androidx.annotation.RequiresApi
@@ -48,4 +56,23 @@ half4 main(float2 position) {
     private fun of(b: Bitmap) = BitmapShader(b, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }
     fun colors(from: Bitmap, to: Bitmap) { shader.setInputShader("A", of(from)); shader.setInputShader("B", of(to)) }
     fun at(width: Float, height: Float, time: Float, k: Float): Shader = shader.apply { setFloatUniform("size", width, height); setFloatUniform("time", time); setFloatUniform("k", k) }
+}
+
+/** One still moment of the flowing colours, with the cover on top like glass */
+internal fun glassCover(art: Bitmap?): Bitmap {
+    val n = 480; val s = n.toFloat(); val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = Canvas(out)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    // The blurred cover itself: shaders like the one in Flow need a hardware canvas
+    val soft = softColors(art)
+    p.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(1.5f, 1.5f, 1.5f, 1f) })
+    c.drawBitmap(soft, Rect(6, 6, 58, 58), RectF(0f, 0f, s, s), p); p.colorFilter = null
+    val a = RectF(s * .09f, s * .09f, s * .91f, s * .91f); val r = s * .07f
+    p.color = 0x70000000; p.maskFilter = BlurMaskFilter(s * .03f, BlurMaskFilter.Blur.NORMAL); c.drawRoundRect(a.left, a.top + s * .02f, a.right, a.bottom + s * .02f, r, r, p); p.maskFilter = null; p.color = -1
+    if (art != null) {
+        val k = maxOf(a.width() / art.width, a.height() / art.height)
+        p.shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(k, k); postTranslate(a.centerX() - art.width * k / 2, a.centerY() - art.height * k / 2) }) }
+        c.drawRoundRect(a, r, r, p); p.shader = null
+    }
+    p.style = Paint.Style.STROKE; p.strokeWidth = s * .005f; p.color = 0x55FFFFFF; c.drawRoundRect(a, r, r, p)
+    return out
 }

@@ -13,7 +13,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.jvytrbl.lyrics.music.Music
 import com.jvytrbl.lyrics.music.PlaybackState
 import com.jvytrbl.lyrics.player.PlayerVM
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
@@ -44,8 +47,9 @@ class CarActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    combine(Music.song, Music.albumArt.onStart { emit(null) }) { song, art ->
-                        song?.let { CarSong(it.title, it.artist, art, it.duration ?: 0) }
+                    val covers = Music.albumArt.map { it to softColors(it) }.flowOn(Dispatchers.Default)
+                    combine(Music.song, covers.onStart { emit(null to softColors(null)) }) { song, (art, soft) ->
+                        song?.let { CarSong(it.title, it.artist, art, it.duration ?: 0, soft) }
                     }.collect { view.song = it }
                 }
                 launch { vm.lyrics.collect { view.lyrics = it } }
