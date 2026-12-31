@@ -20,7 +20,9 @@
         </intent>
     </queries>
 
+    <!-- A game, because that is the only kind of page that Android Auto opens on the screen of a parked car -->
     <application
+        android:appCategory="game"
         android:name=".LyricsApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -51,6 +53,21 @@
             android:exported="false"
             android:taskAffinity="com.jvytrbl.lyrics.player"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- On the screen of the car -->
+        <activity
+            android:name=".car.CarActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|navigation"
+            android:enabled="@bool/has_car"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="com.jvytrbl.lyrics.car">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!-- Android only tells apps with notification access what is playing. The notifications
              themselves are of no use here, so none of them is asked for. -->
