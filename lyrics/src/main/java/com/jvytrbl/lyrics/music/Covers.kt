@@ -25,7 +25,10 @@ internal object Covers {
     /** What tells one cover from another, without holding a picture */
     fun key(metadata: MediaMetadata): String {
         val attached = attached(metadata)
-        return links.map { metadata.getString(it) }.joinToString("|") + "|${attached?.width}x${attached?.height}"
+        val links = links.mapNotNull { key -> metadata.getString(key)?.takeIf { it.isNotBlank() } }
+        // Without a link, covers of the same size only differ by their songs
+        val name = links.ifEmpty { listOf(MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM).map { metadata.getString(it) } }
+        return name.joinToString("|") + "|${attached?.width}x${attached?.height}"
     }
 
     private fun attached(metadata: MediaMetadata): Bitmap? =

@@ -42,8 +42,11 @@ internal class CarView(context: Context, private val buttonsDo: CarButtons) : Vi
     private fun wake() { awakeUntil = now() + 4000; invalidate() }
     private var awakeUntil = 0L
 
-    private fun face(weight: Int) = Font.Builder(resources, R.font.google_sans_flex).setWeight(weight).setFontVariationSettings("'wght' $weight").build()
-        .let { Typeface.CustomFallbackBuilder(FontFamily.Builder(it).build()).setSystemFallback("sans-serif").build() }
+    /** Read from the app's own file. Made from the resource, each would take a copy of the font, 4 MB. */
+    private fun face(weight: Int): Typeface = resources.openRawResourceFd(R.font.google_sans_flex).use { file ->
+        val font = Font.Builder(file.parcelFileDescriptor, file.startOffset, file.length).setWeight(weight).setFontVariationSettings("'wght' $weight").build()
+        Typeface.CustomFallbackBuilder(FontFamily.Builder(font).build()).setSystemFallback("sans-serif").build()
+    }
     private val bold = face(720)
     private val normal = face(430)
     private var u = 1f
@@ -246,7 +249,7 @@ internal class CarView(context: Context, private val buttonsDo: CarButtons) : Vi
     /** In the corner across from the one that Android Auto uses itself */
     private fun closeButton(c: Canvas) {
         val r = 2.2f * u; val x = 5.4f * u; val y = 5.4f * u
-        buttons[3].set(0f, 0f, x + r + 2f * u, y + r + 2f * u)
+        buttons[3].set(0f, 0f, x + r + 3.4f * u, y + r + 3.4f * u)
         fill.shader = null; fill.color = 0x4D000000; c.drawCircle(x, y, r, fill)
         fill.color = glass(if (pressed == 3) .3f else .16f); c.drawCircle(x, y, r, fill)
         // Its alpha would count for everything that is painted with a shader later

@@ -50,6 +50,8 @@ android {
     }
     kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_11) } }
     buildFeatures { compose = true }
+    // Not packed, so that it can be read from the file without a copy in memory
+    androidResources { noCompress += "ttf" }
     lint { abortOnError = false }
 }
 
