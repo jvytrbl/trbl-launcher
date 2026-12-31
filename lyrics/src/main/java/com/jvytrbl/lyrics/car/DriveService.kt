@@ -22,7 +22,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * The player on the screen of a car, also while it drives. Android Auto draws it. This hands over the
@@ -57,8 +56,8 @@ class DriveService : MediaBrowserServiceCompat() {
                 // The name at once, and the picture as soon as it is there
                 show(song, null)
                 notifyChildrenChanged(Root)
-                val picture = withContext(Dispatchers.Default) { glassCover(if (song == null) null else Music.cover(CoverPixels)) }
-                show(song, picture)
+                // As it is: Android Auto rounds its corners and makes the background from it
+                if (song != null) Music.cover(CoverPixels)?.let { show(song, it) }
             }
         }
         scope.launch {
@@ -114,7 +113,7 @@ class DriveService : MediaBrowserServiceCompat() {
     companion object {
         private const val AndroidAuto = "com.google.android.projection.gearhead"
         private const val Root = "root"
-        private const val CoverPixels = 480
+        private const val CoverPixels = 720
         private const val Actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
             PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or
             PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
